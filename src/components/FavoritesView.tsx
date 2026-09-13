@@ -1,0 +1,87 @@
+import { useState } from 'react';
+import { X, Download, Trash2, Heart } from 'lucide-react';
+import { loadFavorites, saveFavorites, type FavoriteEntry } from '@/lib/favorites';
+
+export function FavoritesView({ onClose }: { onClose: () => void }) {
+  const [favorites, setFavorites] = useState<FavoriteEntry[]>(loadFavorites());
+
+  const remove = (photoId: string) => {
+    const next = favorites.filter((f) => f.photoId !== photoId);
+    saveFavorites(next);
+    setFavorites(next);
+  };
+
+  const downloadAll = () => {
+    favorites.forEach((f) => {
+      const a = document.createElement('a');
+      a.href = f.originalUrl;
+      a.download = f.title || 'foto';
+      a.target = '_blank';
+      a.rel = 'noopener';
+      a.click();
+    });
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4" onClick={onClose}>
+      <div
+        className="bg-[#111] border border-white/10 rounded-2xl max-w-3xl w-full max-h-[85vh] overflow-y-auto"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="sticky top-0 bg-[#111] border-b border-white/10 px-6 py-4 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Heart className="w-5 h-5 text-red-500" />
+            <h2 className="text-lg font-light tracking-wide">Meine Favoriten</h2>
+            <span className="text-xs text-stone-500">({favorites.length})</span>
+          </div>
+          <div className="flex items-center gap-3">
+            {favorites.length > 0 && (
+              <button
+                onClick={downloadAll}
+                className="text-xs text-stone-300 hover:text-white flex items-center gap-1.5 transition-colors"
+              >
+                <Download className="w-4 h-4" /> Alle herunterladen
+              </button>
+            )}
+            <button onClick={onClose} className="text-stone-400 hover:text-white">
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+        </div>
+
+        <div className="p-6">
+          {favorites.length === 0 ? (
+            <p className="text-stone-500 text-sm text-center py-12">
+              Du hast noch keine Favoriten markiert. Klicke auf das Herz-Symbol in einer Galerie, um Fotos zu speichern.
+            </p>
+          ) : (
+            <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+              {favorites.map((f) => (
+                <div key={f.photoId} className="relative group rounded-lg overflow-hidden">
+                  <img
+                    src={f.previewUrl}
+                    alt={f.title}
+                    loading="lazy"
+                    className="w-full h-40 object-cover"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 to-transparent opacity-0 group-hover:opacity-100 transition-opacity">
+                    <div className="absolute bottom-2 left-2 right-2">
+                      <p className="text-xs text-stone-200 truncate">{f.title || 'Foto'}</p>
+                      <p className="text-[10px] text-stone-400 truncate">{f.galleryName}</p>
+                    </div>
+                    <button
+                      onClick={() => remove(f.photoId)}
+                      className="absolute top-2 right-2 w-7 h-7 rounded-full bg-black/50 flex items-center justify-center text-stone-300 hover:text-red-400 transition-colors"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,338 @@
+import { useEffect, useState } from 'react';
+import { ArrowLeft, Lock, X, ChevronLeft, ChevronRight, Heart, Download, Check } from 'lucide-react';
+import { supabase } from '@/lib/supabase';
+import type { Gallery, GalleryPhoto } from '@/lib/supabase';
+import { formatDate } from '@/lib/format';
+import { toggleFavorite, isFavorite, loadFavorites, type FavoriteEntry } from '@/lib/favorites';
+
+export function GalleryView({ gallery, onBack }: { gallery: Gallery; onBack: () => void }) {
+  const [unlocked, setUnlocked] = useState(false);
+  const [passwordInput, setPasswordInput] = useState('');
+  const [passwordError, setPasswordError] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [photos, setPhotos] = useState<GalleryPhoto[]>([]);
+  const [loadingPhotos, setLoadingPhotos] = useState(true);
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+
+  const isProtected = !!gallery.drive_folder_id;
+
+  const checkPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setChecking(true);
+    setPasswordError(false);
+    const { data, error } = await supabase.rpc('verify_gallery_password', {
+      p_gallery_id: gallery.id,
+      p_password: passwordInput,
+    });
+    setChecking(false);
+    if (error) {
+      setPasswordError(true);
+      return;
+    }
+    if (data === true) {
+      setUnlocked(true);
+    } else {
+      setPasswordError(true);
+    }
+  };
+
+  useEffect(() => {
+    if (isProtected && !unlocked) return;
+    setLoadingPhotos(true);
+    supabase
+      .from('gallery_photos')
+      .select('*')
+      .eq('gallery_id', gallery.id)
+      .order('sort_order', { ascending: true })
+      .then(({ data }) => {
+        setPhotos((data as GalleryPhoto[]) ?? []);
+        setLoadingPhotos(false);
+      });
+  }, [gallery.id, isProtected, unlocked]);
+
+  // Password gate
+  if (isProtected && !unlocked) {
+    return (
+      <section className="min-h-[80vh] flex items-center justify-center px-6">
+        <div className="max-w-md w-full">
+          <button
+            onClick={onBack}
+            className="flex items-center gap-2 text-sm text-stone-400 hover:text-stone-200 mb-8 transition-colors"
+          >
+            <ArrowLeft className="w-4 h-4" /> Zurück
+          </button>
+          <div className="bg-white/[0.03] border border-white/10 rounded-2xl p-10 text-center">
+            <div className="w-14 h-14 mx-auto mb-6 rounded-full bg-amber-500/10 flex items-center justify-center">
+              <Lock className="w-6 h-6 text-amber-400" />
+            </div>
+            <h2 className="text-2xl font-light mb-2">Diese Galerie ist geschützt</h2>
+            <p className="text-stone-400 text-sm mb-8">
+              Bitte gib das Galerie-Passwort ein, um die Fotos zu sehen.
+            </p>
+            <form onSubmit={checkPassword} className="space-y-4">
+              <input
+                type="password"
+                value={passwordInput}
+                onChange={(e) => {
+                  setPasswordInput(e.target.value);
+                  setPasswordError(false);
+                }}
+                placeholder="Passwort"
+                autoFocus
+                className="w-full bg-transparent border border-white/15 rounded-lg px-4 py-3 text-center text-lg tracking-widest focus:border-amber-400/50 focus:outline-none transition-colors"
+              />
+              {passwordError && (
+                <p className="text-red-400 text-sm">Passwort falsch. Bitte versuche es erneut.</p>
+              )}
+              <button
+                type="submit"
+                disabled={checking}
+                className="w-full bg-stone-100 text-stone-900 rounded-lg py-3 font-medium tracking-wide hover:bg-white transition-colors disabled:opacity-50"
+              >
+                {checking ? 'Prüfe …' : 'Galerie öffnen'}
+              </button>
+            </form>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  // Gallery content
+  return (
+    <section className="px-6 lg:px-10 py-12 max-w-7xl mx-auto">
+      <button
+        onClick={onBack}
+        className="flex items-center gap-2 text-sm text-stone-400 hover:text-stone-200 mb-8 transition-colors"
+      >
+        <ArrowLeft className="w-4 h-4" /> Alle Galerien
+      </button>
+
+      <div className="mb-10">
+        <h1 className="text-3xl md:text-5xl font-light tracking-tight mb-2">{gallery.name}</h1>
+        <p className="text-stone-400 text-sm tracking-wide mb-3">
+          {formatDate(gallery.date)} · {gallery.venue}
+        </p>
+        {gallery.description && (
+          <p className="text-stone-300 max-w-2xl leading-relaxed">{gallery.description}</p>
+        )}
+      </div>
+
+      {loadingPhotos ? (
+        <div className="columns-1 md:columns-2 lg:columns-3 gap-4 space-y-4">
+          {[1, 2, 3, 4, 5, 6].map((i) => (
+            <div key={i} className="bg-white/5 animate-pulse rounded-lg h-72 break-inside-avoid" />
+          ))}
+        </div>
+      ) : photos.length === 0 ? (
+        <p className="text-stone-500 text-sm">Diese Galerie enthält noch keine Fotos.</p>
+      ) : (
+        <>
+          {/* Selection toolbar */}
+          <div className="flex items-center justify-between mb-6 text-sm text-stone-400">
+            <span>
+              {selected.size > 0 ? `${selected.size} ausgewählt` : `${photos.length} Fotos`}
+            </span>
+            {selected.size > 0 && (
+              <button
+                onClick={() => downloadSelected(photos, selected)}
+                className="flex items-center gap-2 text-stone-200 hover:text-white transition-colors"
+              >
+                <Download className="w-4 h-4" /> Als ZIP
+              </button>
+            )}
+          </div>
+
+          <div className="columns-1 md:columns-2 lg:columns-3 gap-4 space-y-4">
+            {photos.map((photo, idx) => {
+              const fav = isFavorite(photo.id);
+              const sel = selected.has(photo.id);
+              return (
+                <div key={photo.id} className="break-inside-avoid relative group rounded-lg overflow-hidden">
+                  <img
+                    src={photo.preview_url}
+                    alt={photo.title}
+                    loading="lazy"
+                    onClick={() => setLightboxIndex(idx)}
+                    className="w-full cursor-zoom-in object-cover transition-transform duration-500 group-hover:scale-[1.02]"
+                  />
+                  <div className="absolute top-3 left-3 right-3 flex items-start justify-between opacity-0 group-hover:opacity-100 transition-opacity">
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        const entry: FavoriteEntry = {
+                          photoId: photo.id,
+                          galleryId: gallery.id,
+                          previewUrl: photo.preview_url,
+                          originalUrl: photo.original_url,
+                          title: photo.title,
+                          galleryName: gallery.name,
+                        };
+                        toggleFavorite(entry);
+                        // force re-render
+                        setLightboxIndex((p) => p);
+                      }}
+                      className="w-9 h-9 rounded-full bg-black/50 backdrop-blur-sm flex items-center justify-center text-white hover:bg-black/70 transition-colors"
+                    >
+                      <Heart className={`w-4 h-4 ${fav ? 'fill-red-500 text-red-500' : ''}`} />
+                    </button>
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        const next = new Set(selected);
+                        if (sel) next.delete(photo.id);
+                        else next.add(photo.id);
+                        setSelected(next);
+                      }}
+                      className={`w-9 h-9 rounded-full backdrop-blur-sm flex items-center justify-center transition-colors ${
+                        sel ? 'bg-stone-100 text-stone-900' : 'bg-black/50 text-white hover:bg-black/70'
+                      }`}
+                    >
+                      <Check className="w-4 h-4" />
+                    </button>
+                  </div>
+                  {photo.title && (
+                    <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/70 to-transparent p-3 opacity-0 group-hover:opacity-100 transition-opacity">
+                      <p className="text-xs text-stone-200">{photo.title}</p>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
+
+      {lightboxIndex !== null && photos[lightboxIndex] && (
+        <Lightbox
+          photos={photos}
+          index={lightboxIndex}
+          galleryName={gallery.name}
+          galleryId={gallery.id}
+          onClose={() => setLightboxIndex(null)}
+          onPrev={() => setLightboxIndex((i) => (i! > 0 ? i! - 1 : photos.length - 1))}
+          onNext={() => setLightboxIndex((i) => (i! < photos.length - 1 ? i! + 1 : 0))}
+        />
+      )}
+    </section>
+  );
+}
+
+function Lightbox({
+  photos,
+  index,
+  galleryName,
+  galleryId,
+  onClose,
+  onPrev,
+  onNext,
+}: {
+  photos: GalleryPhoto[];
+  index: number;
+  galleryName: string;
+  galleryId: string;
+  onClose: () => void;
+  onPrev: () => void;
+  onNext: () => void;
+}) {
+  const photo = photos[index];
+  const [fav, setFav] = useState(isFavorite(photo.id));
+
+  useEffect(() => {
+    setFav(isFavorite(photo.id));
+  }, [photo.id]);
+
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+      if (e.key === 'ArrowLeft') onPrev();
+      if (e.key === 'ArrowRight') onNext();
+    };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, [onClose, onPrev, onNext]);
+
+  const handleFav = () => {
+    const entry: FavoriteEntry = {
+      photoId: photo.id,
+      galleryId,
+      previewUrl: photo.preview_url,
+      originalUrl: photo.original_url,
+      title: photo.title,
+      galleryName,
+    };
+    toggleFavorite(entry);
+    setFav(isFavorite(photo.id));
+  };
+
+  const handleDownload = () => {
+    const a = document.createElement('a');
+    a.href = photo.original_url;
+    a.download = photo.title || 'foto';
+    a.target = '_blank';
+    a.rel = 'noopener';
+    a.click();
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/95 flex items-center justify-center" onClick={onClose}>
+      <button className="absolute top-6 right-6 text-stone-400 hover:text-white z-10" onClick={onClose}>
+        <X className="w-8 h-8" />
+      </button>
+      <button
+        className="absolute left-4 md:left-8 text-stone-400 hover:text-white z-10"
+        onClick={(e) => { e.stopPropagation(); onPrev(); }}
+      >
+        <ChevronLeft className="w-10 h-10" />
+      </button>
+      <button
+        className="absolute right-4 md:right-8 text-stone-400 hover:text-white z-10"
+        onClick={(e) => { e.stopPropagation(); onNext(); }}
+      >
+        <ChevronRight className="w-10 h-10" />
+      </button>
+
+      <img
+        src={photo.original_url}
+        alt={photo.title}
+        className="max-h-[85vh] max-w-[90vw] object-contain"
+        onClick={(e) => e.stopPropagation()}
+      />
+
+      <div className="absolute bottom-6 left-0 right-0 flex items-center justify-center gap-6">
+        <button
+          onClick={(e) => { e.stopPropagation(); handleFav(); }}
+          className="w-12 h-12 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition-colors"
+        >
+          <Heart className={`w-5 h-5 ${fav ? 'fill-red-500 text-red-500' : ''}`} />
+        </button>
+        <button
+          onClick={(e) => { e.stopPropagation(); handleDownload(); }}
+          className="w-12 h-12 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition-colors"
+        >
+          <Download className="w-5 h-5" />
+        </button>
+      </div>
+
+      {photo.title && (
+        <div className="absolute bottom-24 left-0 right-0 text-center">
+          <p className="text-stone-300 text-sm">{photo.title}</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+async function downloadSelected(photos: GalleryPhoto[], selected: Set<string>) {
+  for (const id of selected) {
+    const photo = photos.find((p) => p.id === id);
+    if (!photo) continue;
+    const a = document.createElement('a');
+    a.href = photo.original_url;
+    a.download = photo.title || 'foto';
+    a.target = '_blank';
+    a.rel = 'noopener';
+    a.click();
+  }
+}
