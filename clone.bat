@@ -48,7 +48,21 @@ if errorlevel 1 goto :fail
 
 echo.
 echo Verschiebe die Dateien in diesen Ordner ...
-robocopy "%TMP_CLONE_DIR%" "%TARGET_DIR%" /E /MOVE /NFL /NDL /NJH >nul
+REM NOTE: use %CD% (never has a trailing backslash) instead of
+REM "%TARGET_DIR%" as robocopy's destination argument. %TARGET_DIR%
+REM ends in "\", and a quoted path ending in \" is misparsed by
+REM robocopy.exe (classic Windows argv-escaping pitfall) - it silently
+REM mangles the destination. /R:2 /W:1 avoids hanging forever if a
+REM file is briefly locked (robocopy's default retry count is huge).
+robocopy "%TMP_CLONE_DIR%" "%CD%" /E /MOVE /R:2 /W:1 /NFL /NDL
+if errorlevel 8 (
+  echo.
+  echo [FEHLER] robocopy konnte die Dateien nicht verschieben ^(Fehlercode %errorlevel%^).
+  echo          Das frisch geklonte Repo liegt noch unversehrt hier:
+  echo          %TMP_CLONE_DIR%
+  echo          Du kannst den Inhalt von dort manuell in diesen Ordner verschieben.
+  goto :fail
+)
 rmdir /s /q "%TMP_CLONE_DIR%" >nul 2>nul
 
 if not exist ".git" (
