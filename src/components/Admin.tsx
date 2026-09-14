@@ -73,8 +73,7 @@ export function Admin({
   };
 
   const connectDrive = () => {
-    const redirectUri = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/google-drive-auth?action=callback`;
-    window.location.href = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/google-drive-auth?action=auth&redirect_uri=${encodeURIComponent(redirectUri)}`;
+    window.location.href = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/google-drive-auth?action=auth`;
   };
 
   const disconnectDrive = async () => {

@@ -7,7 +7,7 @@ import { Admin } from '@/components/Admin';
 type Route = 'portfolio' | 'galleries' | 'about' | 'admin' | 'gallery';
 
 export default function App() {
-  const [route, setRoute] = useState<Route>('galleries');
+  const [route, setRoute] = useState<Route>('portfolio');
   const [session, setSession] = useState<Session | null>(null);
   const [authReady, setAuthReady] = useState(false);
 

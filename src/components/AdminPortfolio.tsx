@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import type { PortfolioImage, PortfolioSettings } from '@/lib/supabase';
 import { Plus, Trash2, ArrowUp, ArrowDown, Save } from 'lucide-react';
+import { DriveFolderPicker } from '@/components/DriveFolderPicker';
 
 export function AdminPortfolio() {
   const [settings, setSettings] = useState<PortfolioSettings | null>(null);
@@ -111,6 +112,15 @@ export function AdminPortfolio() {
           </button>
         </div>
       </div>
+
+      {/* Drive picker */}
+      <DriveFolderPicker
+        onPick={(previewProxy, fileName) => {
+          setUrl(previewProxy);
+          if (!title) setTitle(fileName.replace(/\.[^/.]+$/, ''));
+        }}
+        label="Bild aus Drive hinzufügen"
+      />
 
       {/* Add image */}
       <div className="bg-white/[0.02] border border-white/10 rounded-xl p-6 space-y-4">

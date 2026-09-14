@@ -166,6 +166,31 @@ Deno.serve(async (req: Request) => {
       });
     }
 
+    // GET /files?q=<query> — list files matching a Drive query
+    if (path === "/files" && req.method === "GET") {
+      const q = url.searchParams.get("q");
+      if (!q) {
+        return new Response(JSON.stringify({ error: "Missing q parameter" }), {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      const driveRes = await fetch(
+        `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(q)}&fields=files(id,name,mimeType)&orderBy=name&pageSize=1000`,
+        { headers: { Authorization: `Bearer ${accessToken}` } },
+      );
+      if (!driveRes.ok) {
+        return new Response(JSON.stringify({ error: "Failed to list files" }), {
+          status: driveRes.status,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      const data = await driveRes.json();
+      return new Response(JSON.stringify(data), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
     // GET /sync?folder_id=X&gallery_id=Y — sync photos from folder to gallery
     if (path === "/sync" && req.method === "GET") {
       const folderId = url.searchParams.get("folder_id");

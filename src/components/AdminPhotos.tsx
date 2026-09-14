@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import type { Gallery, GalleryPhoto } from '@/lib/supabase';
 import { X, Plus, Trash2, ArrowUp, ArrowDown, HardDrive, RefreshCw } from 'lucide-react';
+import { DriveFolderPicker } from '@/components/DriveFolderPicker';
 
 export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: () => void }) {
   const [photos, setPhotos] = useState<GalleryPhoto[]>([]);
@@ -125,6 +126,15 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
               {syncResult && <p className="text-xs text-stone-400">{syncResult}</p>}
             </div>
           )}
+
+          {/* Drive folder picker */}
+          <DriveFolderPicker
+            onPick={(previewProxy, _name) => {
+              setPreviewUrl(previewProxy);
+              setOriginalUrl(previewProxy.replace('size=thumbnail', 'size=full'));
+            }}
+            label="Einzelnes Foto aus Drive"
+          />
 
           {/* Add form */}
           <form onSubmit={addPhoto} className="bg-white/[0.02] border border-white/10 rounded-lg p-4 space-y-3">
