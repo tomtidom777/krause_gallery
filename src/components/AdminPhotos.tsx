@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import type { Gallery, GalleryPhoto } from '@/lib/supabase';
-import { X, Plus, Trash2, ArrowUp, ArrowDown, HardDrive, RefreshCw } from 'lucide-react';
+import { X, Plus, Trash2, ArrowUp, ArrowDown, HardDrive, RefreshCw, Video, Image } from 'lucide-react';
 import { DriveFolderPicker } from '@/components/DriveFolderPicker';
 
 export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: () => void }) {
@@ -10,6 +10,8 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
   const [title, setTitle] = useState('');
   const [previewUrl, setPreviewUrl] = useState('');
   const [originalUrl, setOriginalUrl] = useState('');
+  const [videoUrl, setVideoUrl] = useState('');
+  const [mediaType, setMediaType] = useState<'photo' | 'video'>('photo');
   const [adding, setAdding] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [syncResult, setSyncResult] = useState('');
@@ -39,17 +41,21 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
       title: title || '',
       preview_url: previewUrl,
       original_url: originalUrl,
+      video_url: mediaType === 'video' ? videoUrl || originalUrl : null,
+      media_type: mediaType,
       sort_order: maxOrder + 1,
     });
     setTitle('');
     setPreviewUrl('');
     setOriginalUrl('');
+    setVideoUrl('');
+    setMediaType('photo');
     setAdding(false);
     fetchPhotos();
   };
 
   const deletePhoto = async (photo: GalleryPhoto) => {
-    if (!confirm('Foto entfernen?')) return;
+    if (!confirm('Eintrag entfernen?')) return;
     await supabase.from('gallery_photos').delete().eq('id', photo.id);
     fetchPhotos();
   };
@@ -79,7 +85,7 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
       );
       const data = await res.json();
       if (res.ok) {
-        setSyncResult(`${data.inserted} neue Fotos, ${data.skipped} bereits vorhanden.`);
+        setSyncResult(`${data.inserted} neue Medien, ${data.skipped} bereits vorhanden.`);
         fetchPhotos();
       } else {
         setSyncResult(`Fehler: ${data.error ?? 'Unbekannt'}`);
@@ -98,7 +104,7 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
       >
         <div className="sticky top-0 bg-[#111] border-b border-white/10 px-6 py-4 flex items-center justify-between">
           <div>
-            <h2 className="text-lg font-light tracking-wide">Fotos verwalten</h2>
+            <h2 className="text-lg font-light tracking-wide">Fotos & Videos verwalten</h2>
             <p className="text-xs text-stone-400">{gallery.name}</p>
           </div>
           <button onClick={onClose} className="text-stone-400 hover:text-white">
@@ -120,7 +126,7 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
                   disabled={syncing}
                   className="text-xs bg-stone-100 text-stone-900 px-3 py-2 rounded-md font-medium hover:bg-white transition-colors disabled:opacity-50"
                 >
-                  {syncing ? 'Lädt …' : 'Fotos aus Drive laden'}
+                  {syncing ? 'Lädt …' : 'Medien aus Drive laden'}
                 </button>
               </div>
               {syncResult && <p className="text-xs text-stone-400">{syncResult}</p>}
@@ -129,17 +135,46 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
 
           {/* Drive folder picker */}
           <DriveFolderPicker
-            onPick={(previewProxy, _name) => {
+            onPick={(previewProxy, fileName, isVideo) => {
               setPreviewUrl(previewProxy);
               setOriginalUrl(previewProxy.replace('size=thumbnail', 'size=full'));
+              if (isVideo) {
+                setMediaType('video');
+                setVideoUrl(previewProxy.replace('size=thumbnail', 'size=full'));
+                if (!title) setTitle(fileName.replace(/\.[^/.]+$/, ''));
+              } else {
+                setMediaType('photo');
+                setVideoUrl('');
+              }
             }}
-            label="Einzelnes Foto aus Drive"
+            label="Foto oder Video aus Drive"
           />
 
           {/* Add form */}
           <form onSubmit={addPhoto} className="bg-white/[0.02] border border-white/10 rounded-lg p-4 space-y-3">
             <div className="flex items-center gap-2 text-sm text-stone-200">
-              <Plus className="w-4 h-4" /> Foto hinzufügen
+              <Plus className="w-4 h-4" /> Hinzufügen
+            </div>
+            {/* Media type toggle */}
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setMediaType('photo')}
+                className={`flex items-center gap-1.5 text-xs px-3 py-2 rounded-md border transition-colors ${
+                  mediaType === 'photo' ? 'border-stone-300 text-white bg-white/10' : 'border-white/10 text-stone-400 hover:text-stone-200'
+                }`}
+              >
+                <Image className="w-3.5 h-3.5" /> Foto
+              </button>
+              <button
+                type="button"
+                onClick={() => setMediaType('video')}
+                className={`flex items-center gap-1.5 text-xs px-3 py-2 rounded-md border transition-colors ${
+                  mediaType === 'video' ? 'border-stone-300 text-white bg-white/10' : 'border-white/10 text-stone-400 hover:text-stone-200'
+                }`}
+              >
+                <Video className="w-3.5 h-3.5" /> Video
+              </button>
             </div>
             <input
               value={title}
@@ -150,17 +185,25 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
             <input
               value={previewUrl}
               onChange={(e) => setPreviewUrl(e.target.value)}
-              placeholder="Vorschau-Bild URL"
+              placeholder={mediaType === 'video' ? 'Vorschaubild / Poster URL' : 'Vorschau-Bild URL'}
               required
               className="modal-input"
             />
             <input
               value={originalUrl}
               onChange={(e) => setOriginalUrl(e.target.value)}
-              placeholder="Original-Bild URL (für Download)"
+              placeholder={mediaType === 'video' ? 'Original-Bild URL (für Download)' : 'Original-Bild URL (für Download)'}
               required
               className="modal-input"
             />
+            {mediaType === 'video' && (
+              <input
+                value={videoUrl}
+                onChange={(e) => setVideoUrl(e.target.value)}
+                placeholder="Video URL (für Abspielen) — leer = wie Original"
+                className="modal-input"
+              />
+            )}
             <button
               type="submit"
               disabled={adding}
@@ -174,14 +217,17 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
           {loading ? (
             <p className="text-stone-500 text-sm">Lade …</p>
           ) : photos.length === 0 ? (
-            <p className="text-stone-500 text-sm">Keine Fotos in dieser Galerie.</p>
+            <p className="text-stone-500 text-sm">Keine Medien in dieser Galerie.</p>
           ) : (
             <div className="space-y-2">
               {photos.map((photo, idx) => (
                 <div key={photo.id} className="flex items-center gap-3 bg-white/[0.02] border border-white/5 rounded-lg p-3">
                   <img src={photo.preview_url} alt="" className="w-14 h-14 rounded object-cover flex-shrink-0" />
                   <div className="flex-1 min-w-0">
-                    <p className="text-sm text-stone-200 truncate">{photo.title || 'Ohne Titel'}</p>
+                    <div className="flex items-center gap-1.5">
+                      {photo.media_type === 'video' && <Video className="w-3.5 h-3.5 text-blue-400 flex-shrink-0" />}
+                      <p className="text-sm text-stone-200 truncate">{photo.title || 'Ohne Titel'}</p>
+                    </div>
                     <p className="text-xs text-stone-500 truncate">{photo.preview_url}</p>
                   </div>
                   <div className="flex items-center gap-1">

@@ -27,6 +27,8 @@ export type GalleryPhoto = {
   preview_url: string;
   original_url: string;
   sort_order: number;
+  media_type: string;
+  video_url: string | null;
   created_at: string;
 };
 
@@ -42,6 +44,8 @@ export type PortfolioImage = {
   description: string;
   image_url: string;
   sort_order: number;
+  media_type: string;
+  video_url: string | null;
   created_at: string;
 };
 

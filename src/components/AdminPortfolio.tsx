@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import type { PortfolioImage, PortfolioSettings } from '@/lib/supabase';
-import { Plus, Trash2, ArrowUp, ArrowDown, Save } from 'lucide-react';
+import { Plus, Trash2, ArrowUp, ArrowDown, Save, Video, Image } from 'lucide-react';
 import { DriveFolderPicker } from '@/components/DriveFolderPicker';
 
 export function AdminPortfolio() {
@@ -15,6 +15,8 @@ export function AdminPortfolio() {
   const [title, setTitle] = useState('');
   const [desc, setDesc] = useState('');
   const [url, setUrl] = useState('');
+  const [videoUrl, setVideoUrl] = useState('');
+  const [mediaType, setMediaType] = useState<'photo' | 'video'>('photo');
 
   useEffect(() => {
     Promise.all([
@@ -47,16 +49,20 @@ export function AdminPortfolio() {
       title: title || '',
       description: desc || '',
       image_url: url,
+      video_url: mediaType === 'video' ? videoUrl || url : null,
+      media_type: mediaType,
       sort_order: maxOrder + 1,
     });
     setTitle('');
     setDesc('');
     setUrl('');
+    setVideoUrl('');
+    setMediaType('photo');
     refreshImages();
   };
 
   const deleteImage = async (img: PortfolioImage) => {
-    if (!confirm('Bild aus dem Portfolio entfernen?')) return;
+    if (!confirm('Eintrag aus dem Portfolio entfernen?')) return;
     await supabase.from('portfolio_images').delete().eq('id', img.id);
     refreshImages();
   };
@@ -115,20 +121,50 @@ export function AdminPortfolio() {
 
       {/* Drive picker */}
       <DriveFolderPicker
-        onPick={(previewProxy, fileName) => {
+        onPick={(previewProxy, fileName, isVideo) => {
           setUrl(previewProxy);
-          if (!title) setTitle(fileName.replace(/\.[^/.]+$/, ''));
+          if (isVideo) {
+            setMediaType('video');
+            setVideoUrl(previewProxy.replace('size=thumbnail', 'size=full'));
+            if (!title) setTitle(fileName.replace(/\.[^/.]+$/, ''));
+          } else {
+            setMediaType('photo');
+            setVideoUrl('');
+          }
         }}
-        label="Bild aus Drive hinzufügen"
+        label="Bild oder Video aus Drive"
       />
 
       {/* Add image */}
       <div className="bg-white/[0.02] border border-white/10 rounded-xl p-6 space-y-4">
-        <h2 className="text-sm font-medium text-stone-200 tracking-wide uppercase">Bild hinzufügen</h2>
+        <h2 className="text-sm font-medium text-stone-200 tracking-wide uppercase">Hinzufügen</h2>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={() => setMediaType('photo')}
+            className={`flex items-center gap-1.5 text-xs px-3 py-2 rounded-md border transition-colors ${
+              mediaType === 'photo' ? 'border-stone-300 text-white bg-white/10' : 'border-white/10 text-stone-400 hover:text-stone-200'
+            }`}
+          >
+            <Image className="w-3.5 h-3.5" /> Foto
+          </button>
+          <button
+            type="button"
+            onClick={() => setMediaType('video')}
+            className={`flex items-center gap-1.5 text-xs px-3 py-2 rounded-md border transition-colors ${
+              mediaType === 'video' ? 'border-stone-300 text-white bg-white/10' : 'border-white/10 text-stone-400 hover:text-stone-200'
+            }`}
+          >
+            <Video className="w-3.5 h-3.5" /> Video
+          </button>
+        </div>
         <form onSubmit={addImage} className="space-y-3">
           <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Titel (optional)" className="modal-input" />
           <input value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="Beschreibung (optional)" className="modal-input" />
-          <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="Bild URL" required className="modal-input" />
+          <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder={mediaType === 'video' ? 'Vorschaubild URL' : 'Bild URL'} required className="modal-input" />
+          {mediaType === 'video' && (
+            <input value={videoUrl} onChange={(e) => setVideoUrl(e.target.value)} placeholder="Video URL (leer = wie Vorschaubild)" className="modal-input" />
+          )}
           <button type="submit" className="flex items-center gap-2 bg-stone-100 text-stone-900 px-4 py-2 rounded-lg text-sm font-medium hover:bg-white transition-colors">
             <Plus className="w-4 h-4" /> Hinzufügen
           </button>
@@ -137,16 +173,19 @@ export function AdminPortfolio() {
 
       {/* Image list */}
       <div>
-        <h2 className="text-sm font-medium text-stone-200 tracking-wide uppercase mb-4">Portfolio-Bilder</h2>
+        <h2 className="text-sm font-medium text-stone-200 tracking-wide uppercase mb-4">Portfolio-Einträge</h2>
         {images.length === 0 ? (
-          <p className="text-stone-500 text-sm">Keine Portfolio-Bilder vorhanden.</p>
+          <p className="text-stone-500 text-sm">Keine Portfolio-Einträge vorhanden.</p>
         ) : (
           <div className="space-y-2">
             {images.map((img, idx) => (
               <div key={img.id} className="flex items-center gap-3 bg-white/[0.02] border border-white/5 rounded-lg p-3">
                 <img src={img.image_url} alt="" className="w-16 h-16 rounded object-cover flex-shrink-0" />
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm text-stone-200 truncate">{img.title || 'Ohne Titel'}</p>
+                  <div className="flex items-center gap-1.5">
+                    {img.media_type === 'video' && <Video className="w-3.5 h-3.5 text-blue-400 flex-shrink-0" />}
+                    <p className="text-sm text-stone-200 truncate">{img.title || 'Ohne Titel'}</p>
+                  </div>
                   <p className="text-xs text-stone-500 truncate">{img.description}</p>
                 </div>
                 <div className="flex items-center gap-1">

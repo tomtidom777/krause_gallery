@@ -203,7 +203,7 @@ Deno.serve(async (req: Request) => {
         });
       }
 
-      const query = encodeURIComponent(`'${folderId}' in parents and mimeType contains 'image/' and trashed=false`);
+      const query = encodeURIComponent(`'${folderId}' in parents and (mimeType contains 'image/' or mimeType contains 'video/') and trashed=false`);
       const driveRes = await fetch(
         `https://www.googleapis.com/drive/v3/files?q=${query}&fields=files(id,name,mimeType,thumbnailLink,webViewLink)&orderBy=name&pageSize=1000`,
         { headers: { Authorization: `Bearer ${accessToken}` } },
@@ -242,13 +242,18 @@ Deno.serve(async (req: Request) => {
       const proxyBase = `${url.origin}/functions/v1/google-drive-api/image`;
       const photosToInsert = files
         .filter((f) => !existingIds.has(`${proxyBase}?file_id=${f.id}&size=thumbnail`))
-        .map((f, idx) => ({
-          gallery_id: galleryId,
-          title: f.name.replace(/\.[^/.]+$/, ""),
-          preview_url: `${proxyBase}?file_id=${f.id}&size=thumbnail`,
-          original_url: `${proxyBase}?file_id=${f.id}&size=full`,
-          sort_order: (existing?.length ?? 0) + idx + 1,
-        }));
+        .map((f, idx) => {
+          const isVideo = f.mimeType?.includes("video/") ?? false;
+          return {
+            gallery_id: galleryId,
+            title: f.name.replace(/\.[^/.]+$/, ""),
+            preview_url: `${proxyBase}?file_id=${f.id}&size=thumbnail`,
+            original_url: `${proxyBase}?file_id=${f.id}&size=full`,
+            video_url: isVideo ? `${proxyBase}?file_id=${f.id}&size=full` : null,
+            media_type: isVideo ? "video" : "photo",
+            sort_order: (existing?.length ?? 0) + idx + 1,
+          };
+        });
 
       let inserted = 0;
       if (photosToInsert.length > 0) {

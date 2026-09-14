@@ -7,13 +7,13 @@ export function DriveFolderPicker({
   onPick,
   label = 'Aus Drive hinzufügen',
 }: {
-  onPick: (fileId: string, fileName: string) => void;
+  onPick: (fileId: string, fileName: string, isVideo: boolean) => void;
   label?: string;
 }) {
   const [folders, setFolders] = useState<DriveFolder[]>([]);
   const [loading, setLoading] = useState(false);
   const [selectedFolder, setSelectedFolder] = useState('');
-  const [files, setFiles] = useState<Array<{ id: string; name: string }>>([]);
+  const [files, setFiles] = useState<Array<{ id: string; name: string; mimeType: string }>>([]);
   const [loadingFiles, setLoadingFiles] = useState(false);
   const [selectedFile, setSelectedFile] = useState('');
   const [error, setError] = useState('');
@@ -46,7 +46,7 @@ export function DriveFolderPicker({
     setError('');
     try {
       const session = (await supabase.auth.getSession()).data.session;
-      const query = encodeURIComponent(`'${folderId}' in parents and mimeType contains 'image/' and trashed=false`);
+      const query = encodeURIComponent(`'${folderId}' in parents and (mimeType contains 'image/' or mimeType contains 'video/') and trashed=false`);
       const res = await fetch(
         `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/google-drive-api/files?q=${query}`,
         { headers: { Authorization: `Bearer ${session?.access_token}` } },
@@ -68,9 +68,11 @@ export function DriveFolderPicker({
   const handleAdd = () => {
     if (!selectedFile) return;
     const file = files.find((f) => f.id === selectedFile);
+    const isVideo = file?.mimeType?.includes('video/') ?? false;
     onPick(
       `${proxyBase}?file_id=${selectedFile}&size=thumbnail`,
-      file?.name ?? 'Foto',
+      file?.name ?? 'Media',
+      isVideo,
     );
     setSelectedFile('');
   };

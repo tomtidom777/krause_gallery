@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, Lock, X, ChevronLeft, ChevronRight, Heart, Download, Check } from 'lucide-react';
+import { ArrowLeft, Lock, X, ChevronLeft, ChevronRight, Heart, Download, Check, Video } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import type { Gallery, GalleryPhoto } from '@/lib/supabase';
 import { formatDate } from '@/lib/format';
@@ -171,13 +171,29 @@ export function GalleryView({ gallery, onBack }: { gallery: Gallery; onBack: () 
               const sel = selected.has(photo.id);
               return (
                 <div key={photo.id} className="break-inside-avoid relative group rounded-lg overflow-hidden">
-                  <img
-                    src={photo.preview_url}
-                    alt={photo.title}
-                    loading="lazy"
-                    onClick={() => setLightboxIndex(idx)}
-                    className="w-full cursor-zoom-in object-cover transition-transform duration-500 group-hover:scale-[1.02]"
-                  />
+                  {photo.media_type === 'video' && photo.video_url ? (
+                    <video
+                      src={photo.video_url}
+                      poster={photo.preview_url}
+                      controls
+                      className="w-full object-cover transition-transform duration-500 group-hover:scale-[1.02]"
+                    />
+                  ) : (
+                    <img
+                      src={photo.preview_url}
+                      alt={photo.title}
+                      loading="lazy"
+                      onClick={() => setLightboxIndex(idx)}
+                      className="w-full cursor-zoom-in object-cover transition-transform duration-500 group-hover:scale-[1.02]"
+                    />
+                  )}
+                  {photo.media_type === 'video' && (
+                    <div className="absolute top-3 right-3">
+                      <div className="bg-black/60 backdrop-blur-sm px-2 py-1 rounded-full">
+                        <Video className="w-3.5 h-3.5 text-white" />
+                      </div>
+                    </div>
+                  )}
                   <div className="absolute top-3 left-3 right-3 flex items-start justify-between opacity-0 group-hover:opacity-100 transition-opacity">
                     <button
                       onClick={(e) => {
@@ -314,12 +330,23 @@ function Lightbox({
         <ChevronRight className="w-10 h-10" />
       </button>
 
-      <img
-        src={photo.original_url}
-        alt={photo.title}
-        className="max-h-[85vh] max-w-[90vw] object-contain"
-        onClick={(e) => e.stopPropagation()}
-      />
+      {photo.media_type === 'video' && photo.video_url ? (
+        <video
+          src={photo.video_url}
+          poster={photo.preview_url}
+          controls
+          autoPlay
+          className="max-h-[85vh] max-w-[90vw] object-contain"
+          onClick={(e) => e.stopPropagation()}
+        />
+      ) : (
+        <img
+          src={photo.original_url}
+          alt={photo.title}
+          className="max-h-[85vh] max-w-[90vw] object-contain"
+          onClick={(e) => e.stopPropagation()}
+        />
+      )}
 
       <div className="absolute bottom-6 left-0 right-0 flex items-center justify-center gap-6">
         <button

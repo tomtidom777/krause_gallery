@@ -9,21 +9,13 @@ export function AdminLogin({ navigate }: { navigate: (r: Route) => void }) {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const [mode, setMode] = useState<'login' | 'signup'>('login');
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setLoading(true);
-    if (mode === 'login') {
-      const { error } = await supabase.auth.signInWithPassword({ email, password });
-      if (error) setError(error.message);
-    } else {
-      const { error } = await supabase.auth.signUp({ email, password });
-      if (error) setError(error.message);
-      else setError('Konto erstellt. Du kannst dich jetzt anmelden.');
-      setMode('login');
-    }
+    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error) setError(error.message);
     setLoading(false);
   };
 
@@ -31,7 +23,7 @@ export function AdminLogin({ navigate }: { navigate: (r: Route) => void }) {
     <div className="min-h-screen bg-[#0a0a0a] text-stone-100 flex items-center justify-center px-6">
       <div className="max-w-md w-full">
         <button
-          onClick={() => navigate('galleries')}
+          onClick={() => navigate('portfolio')}
           className="flex items-center gap-2 text-sm text-stone-400 hover:text-stone-200 mb-8 transition-colors"
         >
           <ArrowLeft className="w-4 h-4" /> Zurück zum Portal
@@ -74,14 +66,7 @@ export function AdminLogin({ navigate }: { navigate: (r: Route) => void }) {
             disabled={loading}
             className="w-full bg-stone-100 text-stone-900 rounded-lg py-3 font-medium tracking-wide hover:bg-white transition-colors disabled:opacity-50"
           >
-            {loading ? 'Lade …' : mode === 'login' ? 'Anmelden' : 'Konto erstellen'}
-          </button>
-          <button
-            type="button"
-            onClick={() => setMode(mode === 'login' ? 'signup' : 'login')}
-            className="w-full text-xs text-stone-400 hover:text-stone-200 transition-colors"
-          >
-            {mode === 'login' ? 'Noch kein Konto? Jetzt erstellen' : 'Schon ein Konto? Zum Login'}
+            {loading ? 'Lade …' : 'Anmelden'}
           </button>
         </form>
       </div>

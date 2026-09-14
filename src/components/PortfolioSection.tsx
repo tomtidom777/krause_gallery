@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import type { PortfolioImage, PortfolioSettings } from '@/lib/supabase';
+import { Video } from 'lucide-react';
 
 export function PortfolioSection() {
   const [settings, setSettings] = useState<PortfolioSettings | null>(null);
@@ -48,13 +49,29 @@ export function PortfolioSection() {
         <div className="columns-1 md:columns-2 lg:columns-3 gap-6 space-y-6">
           {images.map((img) => (
             <figure key={img.id} className="break-inside-avoid mb-6 group">
-              <div className="overflow-hidden rounded-lg">
-                <img
-                  src={img.image_url}
-                  alt={img.title}
-                  loading="lazy"
-                  className="w-full object-cover transition-transform duration-700 group-hover:scale-[1.03]"
-                />
+              <div className="overflow-hidden rounded-lg relative">
+                {img.media_type === 'video' && img.video_url ? (
+                  <video
+                    src={img.video_url}
+                    poster={img.image_url}
+                    controls
+                    className="w-full object-cover transition-transform duration-700 group-hover:scale-[1.03]"
+                  />
+                ) : (
+                  <img
+                    src={img.image_url}
+                    alt={img.title}
+                    loading="lazy"
+                    className="w-full object-cover transition-transform duration-700 group-hover:scale-[1.03]"
+                  />
+                )}
+                {img.media_type === 'video' && (
+                  <div className="absolute top-3 right-3">
+                    <div className="bg-black/60 backdrop-blur-sm px-2 py-1 rounded-full">
+                      <Video className="w-3.5 h-3.5 text-white" />
+                    </div>
+                  </div>
+                )}
               </div>
               {(img.title || img.description) && (
                 <figcaption className="mt-3 px-1">
