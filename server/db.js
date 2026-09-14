@@ -1,4 +1,9 @@
-import Database from 'better-sqlite3';
+// Uses Node's built-in SQLite module (available since Node 22.5, no native
+// compilation required) instead of better-sqlite3 — avoids needing Python /
+// a C++ toolchain on every machine this app is installed on (in particular
+// on Windows, where a missing/broken Python setup is the #1 cause of
+// "npm install" failing for native SQLite bindings).
+import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -7,9 +12,9 @@ import { env } from './env.js';
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
 const schemaPath = path.join(currentDir, 'db', 'schema.sql');
 
-export const db = new Database(env.dbPath);
-db.pragma('journal_mode = WAL');
-db.pragma('foreign_keys = ON');
+export const db = new DatabaseSync(env.dbPath);
+db.exec('PRAGMA journal_mode = WAL');
+db.exec('PRAGMA foreign_keys = ON');
 
 db.exec(fs.readFileSync(schemaPath, 'utf8'));
 
