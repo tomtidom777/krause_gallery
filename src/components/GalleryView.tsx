@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeft, Lock, X, ChevronLeft, ChevronRight, Heart, Download, Check, Video } from 'lucide-react';
-import { supabase } from '@/lib/supabase';
-import type { Gallery, GalleryPhoto } from '@/lib/supabase';
+import { galleriesApi } from '@/lib/api';
+import type { Gallery, GalleryPhoto } from '@/lib/api';
 import { formatDate } from '@/lib/format';
-import { toggleFavorite, isFavorite, loadFavorites, type FavoriteEntry } from '@/lib/favorites';
+import { toggleFavorite, isFavorite, type FavoriteEntry } from '@/lib/favorites';
 
 export function GalleryView({ gallery, onBack }: { gallery: Gallery; onBack: () => void }) {
+  const isProtected = gallery.protected;
   const [unlocked, setUnlocked] = useState(false);
   const [passwordInput, setPasswordInput] = useState('');
   const [passwordError, setPasswordError] = useState(false);
@@ -14,64 +15,30 @@ export function GalleryView({ gallery, onBack }: { gallery: Gallery; onBack: () 
   const [loadingPhotos, setLoadingPhotos] = useState(true);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [isProtected, setIsProtected] = useState(false);
-  const [protectionChecked, setProtectionChecked] = useState(false);
-
-  useEffect(() => {
-    supabase
-      .from('gallery_secrets')
-      .select('gallery_id')
-      .eq('gallery_id', gallery.id)
-      .maybeSingle()
-      .then(({ data }) => {
-        setIsProtected(!!data);
-        setProtectionChecked(true);
-      });
-  }, [gallery.id]);
 
   const checkPassword = async (e: React.FormEvent) => {
     e.preventDefault();
     setChecking(true);
     setPasswordError(false);
-    const { data, error } = await supabase.rpc('verify_gallery_password', {
-      p_gallery_id: gallery.id,
-      p_password: passwordInput,
-    });
-    setChecking(false);
-    if (error) {
-      setPasswordError(true);
-      return;
-    }
-    if (data === true) {
+    try {
+      const { photos } = await galleriesApi.unlock(gallery.id, passwordInput);
+      setPhotos(photos);
       setUnlocked(true);
-    } else {
+    } catch {
       setPasswordError(true);
     }
+    setChecking(false);
   };
 
   useEffect(() => {
-    if (!protectionChecked) return;
     if (isProtected && !unlocked) return;
     setLoadingPhotos(true);
-    supabase
-      .from('gallery_photos')
-      .select('*')
-      .eq('gallery_id', gallery.id)
-      .order('sort_order', { ascending: true })
-      .then(({ data }) => {
-        setPhotos((data as GalleryPhoto[]) ?? []);
-        setLoadingPhotos(false);
-      });
-  }, [gallery.id, isProtected, unlocked, protectionChecked]);
-
-  // Password gate
-  if (!protectionChecked) {
-    return (
-      <section className="min-h-[80vh] flex items-center justify-center px-6">
-        <p className="text-stone-500 text-sm">Lade …</p>
-      </section>
-    );
-  }
+    galleriesApi
+      .photos(gallery.id)
+      .then((data) => setPhotos(data))
+      .catch(() => setPhotos([]))
+      .finally(() => setLoadingPhotos(false));
+  }, [gallery.id, isProtected, unlocked]);
 
   if (isProtected && !unlocked) {
     return (

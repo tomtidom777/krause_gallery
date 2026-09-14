@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Lock, Heart, Menu, X, ArrowRight, Instagram, Mail, Phone } from 'lucide-react';
-import { supabase } from '@/lib/supabase';
-import type { Gallery, SiteSettings } from '@/lib/supabase';
+import { galleriesApi, siteSettingsApi } from '@/lib/api';
+import type { Gallery, SiteSettings } from '@/lib/api';
 import { formatDate } from '@/lib/format';
 import { GalleryView } from '@/components/GalleryView';
 import { PortfolioSection } from '@/components/PortfolioSection';
@@ -29,23 +29,17 @@ export function Portal({
 
   const fetchGalleries = async () => {
     setLoading(true);
-    const { data } = await supabase
-      .from('galleries')
-      .select('*')
-      .eq('published', true)
-      .order('date', { ascending: false });
-    setGalleries((data as Gallery[]) ?? []);
+    try {
+      setGalleries(await galleriesApi.list());
+    } catch {
+      setGalleries([]);
+    }
     setLoading(false);
   };
 
   useEffect(() => {
     fetchGalleries();
-    supabase
-      .from('site_settings')
-      .select('*')
-      .eq('id', 1)
-      .maybeSingle()
-      .then(({ data }) => setSiteSettings((data as SiteSettings) ?? null));
+    siteSettingsApi.get().then(setSiteSettings).catch(() => setSiteSettings(null));
   }, []);
 
   useEffect(() => {
@@ -54,23 +48,11 @@ export function Portal({
       return;
     }
     setDirectLoading(true);
-    supabase
-      .from('gallery_links')
-      .select('gallery_id')
-      .eq('token', galleryToken)
-      .maybeSingle()
-      .then(({ data: link }) => {
-        if (!link) { setDirectGallery(null); setDirectLoading(false); return; }
-        supabase
-          .from('galleries')
-          .select('*')
-          .eq('id', link.gallery_id)
-          .maybeSingle()
-          .then(({ data: g }) => {
-            setDirectGallery((g as Gallery) ?? null);
-            setDirectLoading(false);
-          });
-      });
+    galleriesApi
+      .byShareToken(galleryToken)
+      .then((g) => setDirectGallery(g))
+      .catch(() => setDirectGallery(null))
+      .finally(() => setDirectLoading(false));
   }, [route, galleryToken]);
 
   const navItems: { key: Route; label: string }[] = [
@@ -249,23 +231,6 @@ export function Portal({
 }
 
 function GalleryCard({ gallery, onOpen }: { gallery: Gallery; onOpen: () => void }) {
-  const [photoCount, setPhotoCount] = useState<number | null>(null);
-  const [isProtected, setIsProtected] = useState(false);
-
-  useEffect(() => {
-    supabase
-      .from('gallery_photos')
-      .select('id', { count: 'exact', head: true })
-      .eq('gallery_id', gallery.id)
-      .then(({ count }) => setPhotoCount(count ?? 0));
-    supabase
-      .from('gallery_secrets')
-      .select('gallery_id')
-      .eq('gallery_id', gallery.id)
-      .maybeSingle()
-      .then(({ data }) => setIsProtected(!!data));
-  }, [gallery.id]);
-
   return (
     <button
       onClick={onOpen}
@@ -288,14 +253,14 @@ function GalleryCard({ gallery, onOpen }: { gallery: Gallery; onOpen: () => void
         {gallery.cover_url && (
           <div className="absolute top-4 right-4">
             <div className="bg-black/60 backdrop-blur-sm px-3 py-1 rounded-full text-xs text-stone-200">
-              {photoCount ?? '—'} Fotos
+              {gallery.photo_count ?? '—'} Fotos
             </div>
           </div>
         )}
       </div>
       <div className="absolute bottom-0 left-0 right-0 p-6">
         <div className="flex items-center gap-2 mb-1">
-          {isProtected && (
+          {gallery.protected && (
             <Lock className="w-3.5 h-3.5 text-amber-400" />
           )}
           <h3 className="text-xl font-light tracking-wide text-white">{gallery.name}</h3>

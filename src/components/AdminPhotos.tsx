@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { supabase } from '@/lib/supabase';
-import type { Gallery, GalleryPhoto } from '@/lib/supabase';
-import { X, Plus, Trash2, ArrowUp, ArrowDown, HardDrive, RefreshCw, Video, Image } from 'lucide-react';
+import { adminGalleriesApi } from '@/lib/api';
+import type { Gallery, GalleryPhoto } from '@/lib/api';
+import { X, Plus, Trash2, ArrowUp, ArrowDown, HardDrive, Video, Image } from 'lucide-react';
 import { DriveFolderPicker } from '@/components/DriveFolderPicker';
 
 export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: () => void }) {
@@ -18,12 +18,11 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
 
   const fetchPhotos = async () => {
     setLoading(true);
-    const { data } = await supabase
-      .from('gallery_photos')
-      .select('*')
-      .eq('gallery_id', gallery.id)
-      .order('sort_order', { ascending: true });
-    setPhotos((data as GalleryPhoto[]) ?? []);
+    try {
+      setPhotos(await adminGalleriesApi.photos(gallery.id));
+    } catch {
+      setPhotos([]);
+    }
     setLoading(false);
   };
 
@@ -35,15 +34,12 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
     e.preventDefault();
     if (!previewUrl || !originalUrl) return;
     setAdding(true);
-    const maxOrder = photos.length > 0 ? Math.max(...photos.map((p) => p.sort_order)) : 0;
-    await supabase.from('gallery_photos').insert({
-      gallery_id: gallery.id,
+    await adminGalleriesApi.addPhoto(gallery.id, {
       title: title || '',
       preview_url: previewUrl,
       original_url: originalUrl,
       video_url: mediaType === 'video' ? videoUrl || originalUrl : null,
       media_type: mediaType,
-      sort_order: maxOrder + 1,
     });
     setTitle('');
     setPreviewUrl('');
@@ -56,7 +52,7 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
 
   const deletePhoto = async (photo: GalleryPhoto) => {
     if (!confirm('Eintrag entfernen?')) return;
-    await supabase.from('gallery_photos').delete().eq('id', photo.id);
+    await adminGalleriesApi.removePhoto(gallery.id, photo.id);
     fetchPhotos();
   };
 
@@ -65,8 +61,8 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
     if (direction === 'up' && idx === 0) return;
     if (direction === 'down' && idx === photos.length - 1) return;
     const swap = direction === 'up' ? photos[idx - 1] : photos[idx + 1];
-    await supabase.from('gallery_photos').update({ sort_order: swap.sort_order }).eq('id', photo.id);
-    await supabase.from('gallery_photos').update({ sort_order: photo.sort_order }).eq('id', swap.id);
+    await adminGalleriesApi.updatePhoto(gallery.id, photo.id, { sort_order: swap.sort_order });
+    await adminGalleriesApi.updatePhoto(gallery.id, swap.id, { sort_order: photo.sort_order });
     fetchPhotos();
   };
 
@@ -78,20 +74,11 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
     setSyncing(true);
     setSyncResult('');
     try {
-      const session = (await supabase.auth.getSession()).data.session;
-      const res = await fetch(
-        `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/google-drive-api/sync?folder_id=${gallery.drive_folder_id}&gallery_id=${gallery.id}`,
-        { headers: { Authorization: `Bearer ${session?.access_token}` } },
-      );
-      const data = await res.json();
-      if (res.ok) {
-        setSyncResult(`${data.inserted} neue Medien, ${data.skipped} bereits vorhanden.`);
-        fetchPhotos();
-      } else {
-        setSyncResult(`Fehler: ${data.error ?? 'Unbekannt'}`);
-      }
-    } catch {
-      setSyncResult('Sync fehlgeschlagen.');
+      const data = await adminGalleriesApi.syncFromDrive(gallery.id, gallery.drive_folder_id);
+      setSyncResult(`${data.inserted} neue Medien, ${data.skipped} bereits vorhanden.`);
+      fetchPhotos();
+    } catch (e) {
+      setSyncResult(e instanceof Error ? `Fehler: ${e.message}` : 'Sync fehlgeschlagen.');
     }
     setSyncing(false);
   };

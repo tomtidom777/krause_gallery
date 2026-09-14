@@ -1,10 +1,8 @@
 import { useEffect, useState } from 'react';
-import { supabase } from '@/lib/supabase';
-import type { Session } from '@supabase/supabase-js';
-import type { Gallery, GalleryPhoto, PortfolioImage, PortfolioSettings, GalleryLink } from '@/lib/supabase';
+import { authApi, adminGalleriesApi, driveApi } from '@/lib/api';
+import type { Gallery } from '@/lib/api';
 import { formatDate } from '@/lib/format';
 import { AdminLogin } from '@/components/AdminLogin';
-import { AdminGalleries } from '@/components/AdminGalleries';
 import { AdminPhotos } from '@/components/AdminPhotos';
 import { AdminPortfolio } from '@/components/AdminPortfolio';
 import { AdminGalleryModal } from '@/components/AdminGalleryModal';
@@ -15,12 +13,14 @@ type Route = 'portfolio' | 'galleries' | 'about' | 'admin';
 type Tab = 'galleries' | 'portfolio' | 'drive' | 'site';
 
 export function Admin({
-  session,
+  authenticated,
   authReady,
+  onAuthChange,
   navigate,
 }: {
-  session: Session | null;
+  authenticated: boolean;
   authReady: boolean;
+  onAuthChange: () => void;
   navigate: (r: Route) => void;
 }) {
   const [tab, setTab] = useState<Tab>('galleries');
@@ -29,58 +29,42 @@ export function Admin({
   const [editingGallery, setEditingGallery] = useState<Gallery | null>(null);
   const [showCreate, setShowCreate] = useState(false);
   const [managingPhotos, setManagingPhotos] = useState<Gallery | null>(null);
-  const [protectedMap, setProtectedMap] = useState<Record<string, boolean>>({});
-  const [linkMap, setLinkMap] = useState<Record<string, GalleryLink>>({});
   const [driveConnected, setDriveConnected] = useState(false);
   const [driveChecking, setDriveChecking] = useState(false);
 
   const fetchGalleries = async () => {
     setLoading(true);
-    const { data } = await supabase.from('galleries').select('*').order('date', { ascending: false });
-    const list = (data as Gallery[]) ?? [];
-    setGalleries(list);
-    // Check which galleries have passwords
-    const { data: secrets } = await supabase.from('gallery_secrets').select('gallery_id');
-    const map: Record<string, boolean> = {};
-    (secrets ?? []).forEach((s: { gallery_id: string }) => { map[s.gallery_id] = true; });
-    setProtectedMap(map);
-    // Load share links
-    const { data: links } = await supabase.from('gallery_links').select('*');
-    const lmap: Record<string, GalleryLink> = {};
-    (links as GalleryLink[] ?? []).forEach((l) => { lmap[l.gallery_id] = l; });
-    setLinkMap(lmap);
+    try {
+      const list = await adminGalleriesApi.list();
+      setGalleries(list);
+    } catch {
+      setGalleries([]);
+    }
     setLoading(false);
   };
 
   useEffect(() => {
-    if (!session) return;
+    if (!authenticated) return;
     fetchGalleries();
     checkDriveStatus();
-  }, [session]);
+  }, [authenticated]);
 
   const checkDriveStatus = async () => {
     setDriveChecking(true);
     try {
-      const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/google-drive-auth?action=status`, {
-        headers: { Authorization: `Bearer ${(await supabase.auth.getSession()).data.session?.access_token}` },
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setDriveConnected(data.connected === true);
-      }
+      const data = await driveApi.status();
+      setDriveConnected(data.connected === true);
     } catch { /* ignore */ }
     setDriveChecking(false);
   };
 
   const connectDrive = () => {
-    window.location.href = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/google-drive-auth?action=auth`;
+    window.location.href = driveApi.connectUrl();
   };
 
   const disconnectDrive = async () => {
     if (!confirm('Google Drive wirklich trennen?')) return;
-    await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/google-drive-auth?action=disconnect`, {
-      headers: { Authorization: `Bearer ${(await supabase.auth.getSession()).data.session?.access_token}` },
-    });
+    await driveApi.disconnect();
     setDriveConnected(false);
   };
 
@@ -92,41 +76,35 @@ export function Admin({
     );
   }
 
-  if (!session) {
-    return <AdminLogin navigate={navigate} />;
+  if (!authenticated) {
+    return <AdminLogin navigate={navigate} onLoggedIn={onAuthChange} />;
   }
 
   const handleSignOut = async () => {
-    await supabase.auth.signOut();
+    await authApi.logout();
+    onAuthChange();
     navigate('galleries');
   };
 
   const togglePublished = async (g: Gallery) => {
-    await supabase.from('galleries').update({ published: !g.published }).eq('id', g.id);
+    await adminGalleriesApi.update(g.id, { published: !g.published });
     fetchGalleries();
   };
 
   const deleteGallery = async (g: Gallery) => {
     if (!confirm(`Galerie „${g.name}" wirklich löschen? Alle Fotos werden entfernt.`)) return;
-    await supabase.from('galleries').delete().eq('id', g.id);
+    await adminGalleriesApi.remove(g.id);
     fetchGalleries();
   };
 
   const createShareLink = async (g: Gallery) => {
-    const token = crypto.randomUUID();
-    const { data } = await supabase
-      .from('gallery_links')
-      .upsert({ gallery_id: g.id, token }, { onConflict: 'gallery_id' })
-      .select('*')
-      .single();
-    if (data) {
-      setLinkMap((m) => ({ ...m, [g.id]: data as GalleryLink }));
-    }
+    await adminGalleriesApi.createLink(g.id);
+    fetchGalleries();
   };
 
   const deleteShareLink = async (g: Gallery) => {
-    await supabase.from('gallery_links').delete().eq('gallery_id', g.id);
-    setLinkMap((m) => { const next = { ...m }; delete next[g.id]; return next; });
+    await adminGalleriesApi.removeLink(g.id);
+    fetchGalleries();
   };
 
   return (
@@ -197,8 +175,6 @@ export function Admin({
                   <GalleryRow
                     key={g.id}
                     gallery={g}
-                    isProtected={!!protectedMap[g.id]}
-                    shareLink={linkMap[g.id] ?? null}
                     onEdit={() => setEditingGallery(g)}
                     onPhotos={() => setManagingPhotos(g)}
                     onTogglePublished={() => togglePublished(g)}
@@ -309,8 +285,6 @@ function TabButton({
 
 function GalleryRow({
   gallery,
-  isProtected,
-  shareLink,
   onEdit,
   onPhotos,
   onTogglePublished,
@@ -319,8 +293,6 @@ function GalleryRow({
   onDeleteLink,
 }: {
   gallery: Gallery;
-  isProtected: boolean;
-  shareLink: GalleryLink | null;
   onEdit: () => void;
   onPhotos: () => void;
   onTogglePublished: () => void;
@@ -331,8 +303,8 @@ function GalleryRow({
   const [copied, setCopied] = useState(false);
   const [showLink, setShowLink] = useState(false);
 
-  const shareUrl = shareLink
-    ? `${window.location.origin}${window.location.pathname}#gallery/${shareLink.token}`
+  const shareUrl = gallery.share_token
+    ? `${window.location.origin}${window.location.pathname}#gallery/${gallery.share_token}`
     : '';
 
   const copyLink = () => {
@@ -340,15 +312,6 @@ function GalleryRow({
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
-  const [count, setCount] = useState<number | null>(null);
-
-  useEffect(() => {
-    supabase
-      .from('gallery_photos')
-      .select('id', { count: 'exact', head: true })
-      .eq('gallery_id', gallery.id)
-      .then(({ count }) => setCount(count ?? 0));
-  }, [gallery.id]);
 
   return (
     <div className="bg-white/[0.02] border border-white/5 rounded-xl p-4 flex flex-col md:flex-row md:items-center gap-4">
@@ -361,10 +324,10 @@ function GalleryRow({
         <div className="min-w-0">
           <div className="flex items-center gap-2">
             <h3 className="text-lg font-medium truncate">{gallery.name}</h3>
-            {isProtected && <Lock className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />}
+            {gallery.protected && <Lock className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />}
           </div>
           <p className="text-xs text-stone-400 mt-0.5">
-            {formatDate(gallery.date)} · {gallery.venue} · {count ?? '—'} Fotos
+            {formatDate(gallery.date)} · {gallery.venue} · {gallery.photo_count ?? '—'} Fotos
           </p>
         </div>
       </div>
@@ -383,15 +346,15 @@ function GalleryRow({
         <ActionBtn label="Fotos" onClick={onPhotos} />
         <ActionBtn label={gallery.published ? 'Verstecken' : 'Veröffentlichen'} onClick={onTogglePublished} />
         <button
-          onClick={() => { if (shareLink) setShowLink(!showLink); else onCreateLink(); }}
+          onClick={() => { if (gallery.share_token) setShowLink(!showLink); else onCreateLink(); }}
           className="text-xs px-3 py-1.5 rounded-md border border-white/10 text-stone-300 hover:bg-white/5 transition-colors flex items-center gap-1.5"
         >
-          <Link2 className="w-3 h-3" /> {shareLink ? 'Link' : 'Link erstellen'}
+          <Link2 className="w-3 h-3" /> {gallery.share_token ? 'Link' : 'Link erstellen'}
         </button>
         <ActionBtn label="Löschen" onClick={onDelete} danger />
       </div>
 
-      {showLink && shareLink && (
+      {showLink && gallery.share_token && (
         <div className="md:col-span-2 flex items-center gap-2 bg-white/[0.02] border border-white/5 rounded-lg p-3">
           <input
             readOnly

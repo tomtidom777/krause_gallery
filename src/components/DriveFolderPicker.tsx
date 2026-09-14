@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { supabase } from '@/lib/supabase';
-import type { DriveFolder } from '@/lib/supabase';
+import { driveApi } from '@/lib/api';
+import type { DriveFolder } from '@/lib/api';
 import { HardDrive, RefreshCw } from 'lucide-react';
 
 export function DriveFolderPicker({
@@ -22,16 +22,8 @@ export function DriveFolderPicker({
     setLoading(true);
     setError('');
     try {
-      const session = (await supabase.auth.getSession()).data.session;
-      const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/google-drive-api/folders`, {
-        headers: { Authorization: `Bearer ${session?.access_token}` },
-      });
-      const data = await res.json();
-      if (res.ok) {
-        setFolders((data.files ?? []) as DriveFolder[]);
-      } else {
-        setError(data.error ?? 'Fehler beim Laden der Ordner');
-      }
+      const data = await driveApi.folders();
+      setFolders(data.files ?? []);
     } catch {
       setError('Google Drive nicht verbunden. Verbinde Drive im Admin unter „Google Drive".');
     }
@@ -45,32 +37,21 @@ export function DriveFolderPicker({
     setLoadingFiles(true);
     setError('');
     try {
-      const session = (await supabase.auth.getSession()).data.session;
-      const query = encodeURIComponent(`'${folderId}' in parents and (mimeType contains 'image/' or mimeType contains 'video/') and trashed=false`);
-      const res = await fetch(
-        `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/google-drive-api/files?q=${query}`,
-        { headers: { Authorization: `Bearer ${session?.access_token}` } },
-      );
-      const data = await res.json();
-      if (res.ok) {
-        setFiles(data.files ?? []);
-      } else {
-        setError(data.error ?? 'Fehler beim Laden der Dateien');
-      }
+      const query = `'${folderId}' in parents and (mimeType contains 'image/' or mimeType contains 'video/') and trashed=false`;
+      const data = await driveApi.files(query);
+      setFiles(data.files ?? []);
     } catch {
       setError('Dateien konnten nicht geladen werden.');
     }
     setLoadingFiles(false);
   };
 
-  const proxyBase = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/google-drive-api/image`;
-
   const handleAdd = () => {
     if (!selectedFile) return;
     const file = files.find((f) => f.id === selectedFile);
     const isVideo = file?.mimeType?.includes('video/') ?? false;
     onPick(
-      `${proxyBase}?file_id=${selectedFile}&size=thumbnail`,
+      driveApi.imageUrl(selectedFile, 'thumbnail'),
       file?.name ?? 'Media',
       isVideo,
     );
