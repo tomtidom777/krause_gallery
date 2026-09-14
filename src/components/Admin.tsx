@@ -1,17 +1,18 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import type { Session } from '@supabase/supabase-js';
-import type { Gallery, GalleryPhoto, PortfolioImage, PortfolioSettings } from '@/lib/supabase';
+import type { Gallery, GalleryPhoto, PortfolioImage, PortfolioSettings, GalleryLink } from '@/lib/supabase';
 import { formatDate } from '@/lib/format';
 import { AdminLogin } from '@/components/AdminLogin';
 import { AdminGalleries } from '@/components/AdminGalleries';
 import { AdminPhotos } from '@/components/AdminPhotos';
 import { AdminPortfolio } from '@/components/AdminPortfolio';
 import { AdminGalleryModal } from '@/components/AdminGalleryModal';
-import { Lock, LogOut, LayoutGrid, Briefcase, Eye, HardDrive, RefreshCw } from 'lucide-react';
+import { AdminSiteSettings } from '@/components/AdminSiteSettings';
+import { Lock, LogOut, LayoutGrid, Briefcase, Eye, HardDrive, RefreshCw, Home, Link2, Copy, Check } from 'lucide-react';
 
 type Route = 'portfolio' | 'galleries' | 'about' | 'admin';
-type Tab = 'galleries' | 'portfolio' | 'drive';
+type Tab = 'galleries' | 'portfolio' | 'drive' | 'site';
 
 export function Admin({
   session,
@@ -29,6 +30,7 @@ export function Admin({
   const [showCreate, setShowCreate] = useState(false);
   const [managingPhotos, setManagingPhotos] = useState<Gallery | null>(null);
   const [protectedMap, setProtectedMap] = useState<Record<string, boolean>>({});
+  const [linkMap, setLinkMap] = useState<Record<string, GalleryLink>>({});
   const [driveConnected, setDriveConnected] = useState(false);
   const [driveChecking, setDriveChecking] = useState(false);
 
@@ -42,6 +44,11 @@ export function Admin({
     const map: Record<string, boolean> = {};
     (secrets ?? []).forEach((s: { gallery_id: string }) => { map[s.gallery_id] = true; });
     setProtectedMap(map);
+    // Load share links
+    const { data: links } = await supabase.from('gallery_links').select('*');
+    const lmap: Record<string, GalleryLink> = {};
+    (links as GalleryLink[] ?? []).forEach((l) => { lmap[l.gallery_id] = l; });
+    setLinkMap(lmap);
     setLoading(false);
   };
 
@@ -106,6 +113,23 @@ export function Admin({
     fetchGalleries();
   };
 
+  const createShareLink = async (g: Gallery) => {
+    const token = crypto.randomUUID();
+    const { data } = await supabase
+      .from('gallery_links')
+      .upsert({ gallery_id: g.id, token }, { onConflict: 'gallery_id' })
+      .select('*')
+      .single();
+    if (data) {
+      setLinkMap((m) => ({ ...m, [g.id]: data as GalleryLink }));
+    }
+  };
+
+  const deleteShareLink = async (g: Gallery) => {
+    await supabase.from('gallery_links').delete().eq('gallery_id', g.id);
+    setLinkMap((m) => { const next = { ...m }; delete next[g.id]; return next; });
+  };
+
   return (
     <div className="min-h-screen bg-[#0a0a0a] text-stone-100">
       {/* Admin header */}
@@ -145,6 +169,7 @@ export function Admin({
           <TabButton active={tab === 'galleries'} onClick={() => setTab('galleries')} icon={<LayoutGrid className="w-4 h-4" />} label="Galerien" />
           <TabButton active={tab === 'portfolio'} onClick={() => setTab('portfolio')} icon={<Briefcase className="w-4 h-4" />} label="Portfolio" />
           <TabButton active={tab === 'drive'} onClick={() => setTab('drive')} icon={<HardDrive className="w-4 h-4" />} label="Google Drive" />
+          <TabButton active={tab === 'site'} onClick={() => setTab('site')} icon={<Home className="w-4 h-4" />} label="Startseite" />
         </div>
 
         {tab === 'galleries' && (
@@ -174,10 +199,13 @@ export function Admin({
                     key={g.id}
                     gallery={g}
                     isProtected={!!protectedMap[g.id]}
+                    shareLink={linkMap[g.id] ?? null}
                     onEdit={() => setEditingGallery(g)}
                     onPhotos={() => setManagingPhotos(g)}
                     onTogglePublished={() => togglePublished(g)}
                     onDelete={() => deleteGallery(g)}
+                    onCreateLink={() => createShareLink(g)}
+                    onDeleteLink={() => deleteShareLink(g)}
                   />
                 ))}
               </div>
@@ -186,6 +214,8 @@ export function Admin({
         )}
 
         {tab === 'portfolio' && <AdminPortfolio />}
+
+        {tab === 'site' && <AdminSiteSettings />}
 
         {tab === 'drive' && (
           <div className="max-w-2xl">
@@ -281,18 +311,36 @@ function TabButton({
 function GalleryRow({
   gallery,
   isProtected,
+  shareLink,
   onEdit,
   onPhotos,
   onTogglePublished,
   onDelete,
+  onCreateLink,
+  onDeleteLink,
 }: {
   gallery: Gallery;
   isProtected: boolean;
+  shareLink: GalleryLink | null;
   onEdit: () => void;
   onPhotos: () => void;
   onTogglePublished: () => void;
   onDelete: () => void;
+  onCreateLink: () => void;
+  onDeleteLink: () => void;
 }) {
+  const [copied, setCopied] = useState(false);
+  const [showLink, setShowLink] = useState(false);
+
+  const shareUrl = shareLink
+    ? `${window.location.origin}${window.location.pathname}#gallery/${shareLink.token}`
+    : '';
+
+  const copyLink = () => {
+    navigator.clipboard.writeText(shareUrl);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
   const [count, setCount] = useState<number | null>(null);
 
   useEffect(() => {
@@ -335,8 +383,31 @@ function GalleryRow({
         <ActionBtn label="Bearbeiten" onClick={onEdit} />
         <ActionBtn label="Fotos" onClick={onPhotos} />
         <ActionBtn label={gallery.published ? 'Verstecken' : 'Veröffentlichen'} onClick={onTogglePublished} />
+        <button
+          onClick={() => { if (shareLink) setShowLink(!showLink); else onCreateLink(); }}
+          className="text-xs px-3 py-1.5 rounded-md border border-white/10 text-stone-300 hover:bg-white/5 transition-colors flex items-center gap-1.5"
+        >
+          <Link2 className="w-3 h-3" /> {shareLink ? 'Link' : 'Link erstellen'}
+        </button>
         <ActionBtn label="Löschen" onClick={onDelete} danger />
       </div>
+
+      {showLink && shareLink && (
+        <div className="md:col-span-2 flex items-center gap-2 bg-white/[0.02] border border-white/5 rounded-lg p-3">
+          <input
+            readOnly
+            value={shareUrl}
+            className="flex-1 bg-transparent text-xs text-stone-300 outline-none"
+            onFocus={(e) => e.target.select()}
+          />
+          <button onClick={copyLink} className="text-stone-300 hover:text-white p-1.5 rounded hover:bg-white/5 transition-colors">
+            {copied ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
+          </button>
+          <button onClick={onDeleteLink} className="text-xs text-red-400 hover:text-red-300 px-2 py-1 rounded hover:bg-red-500/10 transition-colors">
+            Entfernen
+          </button>
+        </div>
+      )}
     </div>
   );
 }

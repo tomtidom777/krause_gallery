@@ -1,0 +1,147 @@
+import { useEffect, useState } from 'react';
+import { supabase } from '@/lib/supabase';
+import type { SiteSettings } from '@/lib/supabase';
+import { Save } from 'lucide-react';
+
+export function AdminSiteSettings() {
+  const [settings, setSettings] = useState<SiteSettings | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [savedAt, setSavedAt] = useState(false);
+
+  useEffect(() => {
+    supabase
+      .from('site_settings')
+      .select('*')
+      .eq('id', 1)
+      .maybeSingle()
+      .then(({ data }) => {
+        setSettings((data as SiteSettings) ?? null);
+        setLoading(false);
+      });
+  }, []);
+
+  const save = async () => {
+    if (!settings) return;
+    setSaving(true);
+    await supabase.from('site_settings').upsert({
+      id: 1,
+      hero_title: settings.hero_title,
+      hero_subtitle: settings.hero_subtitle,
+      about_title: settings.about_title,
+      about_subtitle: settings.about_subtitle,
+      about_instagram: settings.about_instagram,
+      about_email: settings.about_email,
+      about_phone: settings.about_phone,
+      updated_at: new Date().toISOString(),
+    });
+    setSaving(false);
+    setSavedAt(true);
+    setTimeout(() => setSavedAt(false), 2000);
+  };
+
+  if (loading) return <p className="text-stone-500 text-sm">Lade …</p>;
+
+  const s = settings ?? {
+    id: 1,
+    hero_title: '',
+    hero_subtitle: '',
+    about_title: '',
+    about_subtitle: '',
+    about_instagram: '',
+    about_email: '',
+    about_phone: '',
+    updated_at: '',
+  };
+
+  const update = (field: keyof SiteSettings, value: string) => {
+    setSettings({ ...s, [field]: value } as SiteSettings);
+  };
+
+  return (
+    <div className="max-w-2xl space-y-8">
+      <h1 className="text-2xl font-light tracking-tight">Startseite anpassen</h1>
+
+      {/* Gallery page */}
+      <div className="bg-white/[0.02] border border-white/10 rounded-xl p-6 space-y-4">
+        <h2 className="text-sm font-medium text-stone-200 tracking-wide uppercase">Galerien-Seite</h2>
+        <div>
+          <label className="text-xs text-stone-400 tracking-wide uppercase block mb-1.5">Überschrift</label>
+          <input
+            value={s.hero_title}
+            onChange={(e) => update('hero_title', e.target.value)}
+            placeholder="Galerien"
+            className="modal-input"
+          />
+        </div>
+        <div>
+          <label className="text-xs text-stone-400 tracking-wide uppercase block mb-1.5">Unterüberschrift</label>
+          <textarea
+            value={s.hero_subtitle}
+            onChange={(e) => update('hero_subtitle', e.target.value)}
+            rows={2}
+            className="modal-input resize-none"
+          />
+        </div>
+      </div>
+
+      {/* Contact page */}
+      <div className="bg-white/[0.02] border border-white/10 rounded-xl p-6 space-y-4">
+        <h2 className="text-sm font-medium text-stone-200 tracking-wide uppercase">Kontakt-Seite</h2>
+        <div>
+          <label className="text-xs text-stone-400 tracking-wide uppercase block mb-1.5">Überschrift</label>
+          <input
+            value={s.about_title}
+            onChange={(e) => update('about_title', e.target.value)}
+            placeholder="Kontakt"
+            className="modal-input"
+          />
+        </div>
+        <div>
+          <label className="text-xs text-stone-400 tracking-wide uppercase block mb-1.5">Unterüberschrift</label>
+          <textarea
+            value={s.about_subtitle}
+            onChange={(e) => update('about_subtitle', e.target.value)}
+            rows={2}
+            className="modal-input resize-none"
+          />
+        </div>
+        <div>
+          <label className="text-xs text-stone-400 tracking-wide uppercase block mb-1.5">Instagram-Link</label>
+          <input
+            value={s.about_instagram}
+            onChange={(e) => update('about_instagram', e.target.value)}
+            placeholder="https://instagram.com/..."
+            className="modal-input"
+          />
+        </div>
+        <div>
+          <label className="text-xs text-stone-400 tracking-wide uppercase block mb-1.5">E-Mail</label>
+          <input
+            value={s.about_email}
+            onChange={(e) => update('about_email', e.target.value)}
+            placeholder="kontakt@example.com"
+            className="modal-input"
+          />
+        </div>
+        <div>
+          <label className="text-xs text-stone-400 tracking-wide uppercase block mb-1.5">Telefon</label>
+          <input
+            value={s.about_phone}
+            onChange={(e) => update('about_phone', e.target.value)}
+            placeholder="+49..."
+            className="modal-input"
+          />
+        </div>
+      </div>
+
+      <button
+        onClick={save}
+        disabled={saving}
+        className="flex items-center gap-2 bg-stone-100 text-stone-900 px-5 py-2.5 rounded-lg text-sm font-medium hover:bg-white transition-colors disabled:opacity-50"
+      >
+        <Save className="w-4 h-4" /> {saving ? 'Speichert …' : savedAt ? 'Gespeichert' : 'Speichern'}
+      </button>
+    </div>
+  );
+}

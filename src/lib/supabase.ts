@@ -49,3 +49,22 @@ export type DriveFolder = {
   id: string;
   name: string;
 };
+
+export type SiteSettings = {
+  id: number;
+  hero_title: string;
+  hero_subtitle: string;
+  about_title: string;
+  about_subtitle: string;
+  about_instagram: string;
+  about_email: string;
+  about_phone: string;
+  updated_at: string;
+};
+
+export type GalleryLink = {
+  id: string;
+  gallery_id: string;
+  token: string;
+  created_at: string;
+};

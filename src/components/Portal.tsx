@@ -1,26 +1,31 @@
 import { useEffect, useState } from 'react';
 import { Lock, Heart, Menu, X, ArrowRight, Instagram, Mail, Phone } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
-import type { Gallery, PortfolioImage, PortfolioSettings } from '@/lib/supabase';
+import type { Gallery, SiteSettings } from '@/lib/supabase';
 import { formatDate } from '@/lib/format';
 import { GalleryView } from '@/components/GalleryView';
 import { PortfolioSection } from '@/components/PortfolioSection';
 import { FavoritesView } from '@/components/FavoritesView';
 
-type Route = 'portfolio' | 'galleries' | 'about' | 'admin';
+type Route = 'portfolio' | 'galleries' | 'about' | 'admin' | 'gallery';
 
 export function Portal({
   route,
   navigate,
+  galleryToken,
 }: {
   route: Route;
   navigate: (r: Route) => void;
+  galleryToken?: string | null;
 }) {
   const [galleries, setGalleries] = useState<Gallery[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedGallery, setSelectedGallery] = useState<Gallery | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [showFavorites, setShowFavorites] = useState(false);
+  const [siteSettings, setSiteSettings] = useState<SiteSettings | null>(null);
+  const [directGallery, setDirectGallery] = useState<Gallery | null>(null);
+  const [directLoading, setDirectLoading] = useState(false);
 
   const fetchGalleries = async () => {
     setLoading(true);
@@ -35,7 +40,38 @@ export function Portal({
 
   useEffect(() => {
     fetchGalleries();
+    supabase
+      .from('site_settings')
+      .select('*')
+      .eq('id', 1)
+      .maybeSingle()
+      .then(({ data }) => setSiteSettings((data as SiteSettings) ?? null));
   }, []);
+
+  useEffect(() => {
+    if (route !== 'gallery' || !galleryToken) {
+      setDirectGallery(null);
+      return;
+    }
+    setDirectLoading(true);
+    supabase
+      .from('gallery_links')
+      .select('gallery_id')
+      .eq('token', galleryToken)
+      .maybeSingle()
+      .then(({ data: link }) => {
+        if (!link) { setDirectGallery(null); setDirectLoading(false); return; }
+        supabase
+          .from('galleries')
+          .select('*')
+          .eq('id', link.gallery_id)
+          .maybeSingle()
+          .then(({ data: g }) => {
+            setDirectGallery((g as Gallery) ?? null);
+            setDirectLoading(false);
+          });
+      });
+  }, [route, galleryToken]);
 
   const navItems: { key: Route; label: string }[] = [
     { key: 'portfolio', label: 'Portfolio' },
@@ -120,7 +156,34 @@ export function Portal({
       {/* Content */}
       <main className="pt-20">
         {route === 'portfolio' && <PortfolioSection />}
-        {route === 'about' && <AboutSection />}
+        {route === 'about' && <AboutSection settings={siteSettings} />}
+        {route === 'gallery' && (
+          <>
+            {directLoading ? (
+              <section className="min-h-[80vh] flex items-center justify-center px-6">
+                <p className="text-stone-500 text-sm">Lade …</p>
+              </section>
+            ) : directGallery ? (
+              <GalleryView
+                gallery={directGallery}
+                onBack={() => navigate('galleries')}
+              />
+            ) : (
+              <section className="min-h-[80vh] flex items-center justify-center px-6">
+                <div className="text-center">
+                  <h2 className="text-2xl font-light mb-2">Galerie nicht gefunden</h2>
+                  <p className="text-stone-400 text-sm mb-6">Dieser Link ist nicht mehr gültig.</p>
+                  <button
+                    onClick={() => navigate('galleries')}
+                    className="text-stone-200 hover:text-white text-sm underline"
+                  >
+                    Zu allen Galerien
+                  </button>
+                </div>
+              </section>
+            )}
+          </>
+        )}
         {route === 'galleries' && (
           <>
             {selectedGallery ? (
@@ -131,9 +194,11 @@ export function Portal({
             ) : (
               <section className="px-6 lg:px-10 py-16 max-w-7xl mx-auto">
                 <div className="mb-12">
-                  <h1 className="text-3xl md:text-5xl font-light tracking-tight mb-3">Galerien</h1>
+                  <h1 className="text-3xl md:text-5xl font-light tracking-tight mb-3">
+                    {siteSettings?.hero_title ?? 'Galerien'}
+                  </h1>
                   <p className="text-stone-400 text-sm tracking-wide">
-                    Alle veröffentlichten Aufträge — zum Ansehen und Herunterladen.
+                    {siteSettings?.hero_subtitle ?? 'Alle veröffentlichten Aufträge — zum Ansehen und Herunterladen.'}
                   </p>
                 </div>
 
@@ -185,6 +250,7 @@ export function Portal({
 
 function GalleryCard({ gallery, onOpen }: { gallery: Gallery; onOpen: () => void }) {
   const [photoCount, setPhotoCount] = useState<number | null>(null);
+  const [isProtected, setIsProtected] = useState(false);
 
   useEffect(() => {
     supabase
@@ -192,6 +258,12 @@ function GalleryCard({ gallery, onOpen }: { gallery: Gallery; onOpen: () => void
       .select('id', { count: 'exact', head: true })
       .eq('gallery_id', gallery.id)
       .then(({ count }) => setPhotoCount(count ?? 0));
+    supabase
+      .from('gallery_secrets')
+      .select('gallery_id')
+      .eq('gallery_id', gallery.id)
+      .maybeSingle()
+      .then(({ data }) => setIsProtected(!!data));
   }, [gallery.id]);
 
   return (
@@ -223,7 +295,7 @@ function GalleryCard({ gallery, onOpen }: { gallery: Gallery; onOpen: () => void
       </div>
       <div className="absolute bottom-0 left-0 right-0 p-6">
         <div className="flex items-center gap-2 mb-1">
-          {gallery.drive_folder_id && (
+          {isProtected && (
             <Lock className="w-3.5 h-3.5 text-amber-400" />
           )}
           <h3 className="text-xl font-light tracking-wide text-white">{gallery.name}</h3>
@@ -241,17 +313,24 @@ function GalleryCard({ gallery, onOpen }: { gallery: Gallery; onOpen: () => void
   );
 }
 
-function AboutSection() {
+function AboutSection({ settings }: { settings: SiteSettings | null }) {
+  const s = settings;
+  const instagramHandle = (s?.about_instagram ?? 'https://instagram.com/krause.produkctions')
+    .replace(/^https?:\/\/(www\.)?instagram\.com\//, '')
+    .replace(/\/$/, '');
+
   return (
     <section className="px-6 lg:px-10 py-24 max-w-3xl mx-auto">
-      <h1 className="text-3xl md:text-4xl font-light tracking-tight mb-3">Kontakt</h1>
+      <h1 className="text-3xl md:text-4xl font-light tracking-tight mb-3">
+        {s?.about_title ?? 'Kontakt'}
+      </h1>
       <p className="text-stone-400 text-sm tracking-wide mb-12">
-        Fragen, Buchungen oder Anfragen — melde dich jederzeit.
+        {s?.about_subtitle ?? 'Fragen, Buchungen oder Anfragen — melde dich jederzeit.'}
       </p>
 
       <div className="space-y-4">
         <a
-          href="https://instagram.com/krause.produkctions"
+          href={s?.about_instagram ?? 'https://instagram.com/krause.produkctions'}
           target="_blank"
           rel="noopener noreferrer"
           className="flex items-center gap-4 bg-white/[0.03] border border-white/10 rounded-xl p-5 hover:border-white/20 transition-all group"
@@ -261,12 +340,12 @@ function AboutSection() {
           </div>
           <div>
             <p className="text-xs text-stone-500 tracking-wide uppercase mb-0.5">Instagram</p>
-            <p className="text-stone-200 text-sm">@krause.produkctions</p>
+            <p className="text-stone-200 text-sm">@{instagramHandle}</p>
           </div>
         </a>
 
         <a
-          href="mailto:tom.krause.email@gmx.de"
+          href={`mailto:${s?.about_email ?? 'tom.krause.email@gmx.de'}`}
           className="flex items-center gap-4 bg-white/[0.03] border border-white/10 rounded-xl p-5 hover:border-white/20 transition-all group"
         >
           <div className="w-12 h-12 rounded-full bg-white/5 flex items-center justify-center group-hover:bg-white/10 transition-colors">
@@ -274,12 +353,12 @@ function AboutSection() {
           </div>
           <div>
             <p className="text-xs text-stone-500 tracking-wide uppercase mb-0.5">E-Mail</p>
-            <p className="text-stone-200 text-sm">tom.krause.email@gmx.de</p>
+            <p className="text-stone-200 text-sm">{s?.about_email ?? 'tom.krause.email@gmx.de'}</p>
           </div>
         </a>
 
         <a
-          href="tel:+4917630151913"
+          href={`tel:${s?.about_phone ?? '+4917630151913'}`}
           className="flex items-center gap-4 bg-white/[0.03] border border-white/10 rounded-xl p-5 hover:border-white/20 transition-all group"
         >
           <div className="w-12 h-12 rounded-full bg-white/5 flex items-center justify-center group-hover:bg-white/10 transition-colors">
@@ -287,7 +366,7 @@ function AboutSection() {
           </div>
           <div>
             <p className="text-xs text-stone-500 tracking-wide uppercase mb-0.5">Telefon</p>
-            <p className="text-stone-200 text-sm">0176 30151913</p>
+            <p className="text-stone-200 text-sm">{(s?.about_phone ?? '+4917630151913').replace(/^\+49/, '0')}</p>
           </div>
         </a>
       </div>

@@ -4,7 +4,7 @@ import type { Session } from '@supabase/supabase-js';
 import { Portal } from '@/components/Portal';
 import { Admin } from '@/components/Admin';
 
-type Route = 'portfolio' | 'galleries' | 'about' | 'admin';
+type Route = 'portfolio' | 'galleries' | 'about' | 'admin' | 'gallery';
 
 export default function App() {
   const [route, setRoute] = useState<Route>('galleries');
@@ -22,17 +22,25 @@ export default function App() {
     return () => sub.subscription.unsubscribe();
   }, []);
 
+  const [galleryToken, setGalleryToken] = useState<string | null>(null);
   const hash = window.location.hash.replace('#', '');
   useEffect(() => {
     const onHash = () => {
       const h = window.location.hash.replace('#', '');
       if (h === 'admin' || h === 'portfolio' || h === 'galleries' || h === 'about') {
         setRoute(h);
+        setGalleryToken(null);
+      } else if (h.startsWith('gallery/')) {
+        setGalleryToken(h.slice('gallery/'.length));
+        setRoute('gallery');
       }
     };
     window.addEventListener('hashchange', onHash);
     if (hash === 'admin' || hash === 'portfolio' || hash === 'galleries' || hash === 'about') {
       setRoute(hash);
+    } else if (hash.startsWith('gallery/')) {
+      setGalleryToken(hash.slice('gallery/'.length));
+      setRoute('gallery');
     }
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
@@ -45,5 +53,5 @@ export default function App() {
   if (route === 'admin') {
     return <Admin session={session} authReady={authReady} navigate={navigate} />;
   }
-  return <Portal route={route} navigate={navigate} />;
+  return <Portal route={route} navigate={navigate} galleryToken={galleryToken} />;
 }

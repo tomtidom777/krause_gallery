@@ -14,8 +14,20 @@ export function GalleryView({ gallery, onBack }: { gallery: Gallery; onBack: () 
   const [loadingPhotos, setLoadingPhotos] = useState(true);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [isProtected, setIsProtected] = useState(false);
+  const [protectionChecked, setProtectionChecked] = useState(false);
 
-  const isProtected = !!gallery.drive_folder_id;
+  useEffect(() => {
+    supabase
+      .from('gallery_secrets')
+      .select('gallery_id')
+      .eq('gallery_id', gallery.id)
+      .maybeSingle()
+      .then(({ data }) => {
+        setIsProtected(!!data);
+        setProtectionChecked(true);
+      });
+  }, [gallery.id]);
 
   const checkPassword = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -38,6 +50,7 @@ export function GalleryView({ gallery, onBack }: { gallery: Gallery; onBack: () 
   };
 
   useEffect(() => {
+    if (!protectionChecked) return;
     if (isProtected && !unlocked) return;
     setLoadingPhotos(true);
     supabase
@@ -49,9 +62,17 @@ export function GalleryView({ gallery, onBack }: { gallery: Gallery; onBack: () 
         setPhotos((data as GalleryPhoto[]) ?? []);
         setLoadingPhotos(false);
       });
-  }, [gallery.id, isProtected, unlocked]);
+  }, [gallery.id, isProtected, unlocked, protectionChecked]);
 
   // Password gate
+  if (!protectionChecked) {
+    return (
+      <section className="min-h-[80vh] flex items-center justify-center px-6">
+        <p className="text-stone-500 text-sm">Lade …</p>
+      </section>
+    );
+  }
+
   if (isProtected && !unlocked) {
     return (
       <section className="min-h-[80vh] flex items-center justify-center px-6">
