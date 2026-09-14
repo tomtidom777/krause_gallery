@@ -54,7 +54,12 @@ REM ends in "\", and a quoted path ending in \" is misparsed by
 REM robocopy.exe (classic Windows argv-escaping pitfall) - it silently
 REM mangles the destination. /R:2 /W:1 avoids hanging forever if a
 REM file is briefly locked (robocopy's default retry count is huge).
-robocopy "%TMP_CLONE_DIR%" "%CD%" /E /MOVE /R:2 /W:1 /NFL /NDL
+REM /XF clone.bat excludes this very script from the move: Windows
+REM won't let a running .bat file be overwritten by itself, which
+REM previously made robocopy fail on that one file while everything
+REM else (including .git) still got moved - reporting a false overall
+REM failure and leaving clone.bat untracked in the resulting repo.
+robocopy "%TMP_CLONE_DIR%" "%CD%" /E /MOVE /R:2 /W:1 /NFL /NDL /XF clone.bat
 if errorlevel 8 (
   echo.
   echo [FEHLER] robocopy konnte die Dateien nicht verschieben ^(Fehlercode %errorlevel%^).
