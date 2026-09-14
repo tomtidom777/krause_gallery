@@ -18,14 +18,22 @@ if errorlevel 1 goto :no_node
 for /f "delims=" %%v in ('node -v') do set NODE_VERSION=%%v
 echo [OK] Node.js gefunden: %NODE_VERSION%
 
-REM Extract major version number (format vXX.YY.ZZ)
-set "NODE_MAJOR=%NODE_VERSION:~1%"
-for /f "delims=. tokens=1" %%m in ("%NODE_MAJOR%") do set "NODE_MAJOR=%%m"
+REM Extract major/minor version numbers (format vXX.YY.ZZ)
+set "NODE_VER_NUM=%NODE_VERSION:~1%"
+for /f "delims=. tokens=1,2" %%a in ("%NODE_VER_NUM%") do (
+  set "NODE_MAJOR=%%a"
+  set "NODE_MINOR=%%b"
+)
 
-if %NODE_MAJOR% LSS 18 (
+set "NODE_TOO_OLD=0"
+if %NODE_MAJOR% LSS 22 set "NODE_TOO_OLD=1"
+if %NODE_MAJOR% EQU 22 if %NODE_MINOR% LSS 5 set "NODE_TOO_OLD=1"
+
+if "%NODE_TOO_OLD%"=="1" (
   echo.
-  echo [WARNUNG] Node.js %NODE_VERSION% ist sehr alt. Empfohlen wird Node.js 20 LTS oder neuer.
-  echo           Lade die aktuelle Version von https://nodejs.org herunter, falls Probleme auftreten.
+  echo [WARNUNG] Node.js %NODE_VERSION% ist aelter als benoetigt. Diese App braucht
+  echo           Node.js 22.5 oder neuer ^(fuer das eingebaute SQLite-Modul^).
+  echo           Bitte aktualisiere Node.js: https://nodejs.org
   echo.
 )
 
@@ -45,10 +53,8 @@ echo Pruefe und installiere Projekt-Abhaengigkeiten (npm install) ...
 call npm install
 if errorlevel 1 (
   echo.
-  echo [FEHLER] "npm install" ist fehlgeschlagen.
-  echo          Falls better-sqlite3 nicht kompiliert werden konnte, installiere die
-  echo          "Desktop-Entwicklung mit C++"-Workload der Visual Studio Build Tools:
-  echo          https://visualstudio.microsoft.com/visual-cpp-build-tools/
+  echo [FEHLER] "npm install" ist fehlgeschlagen. Siehe Ausgabe oben.
+  echo          Haeufige Ursache: Node.js ist aelter als 22.5 - siehe Warnung oben.
   goto :fail
 )
 echo [OK] Abhaengigkeiten sind installiert.

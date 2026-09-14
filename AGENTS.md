@@ -4,7 +4,9 @@
 - Vite 5 + React 18 + TypeScript frontend
 - Tailwind CSS + Lucide React icons
 - Node.js + Express backend (`server/`), REST API under `/api`
-- SQLite (via `better-sqlite3`) as the database — a single file under `data/`, no external DB service
+- SQLite as the database — a single file under `data/`, no external DB service.
+  Uses Node's built-in `node:sqlite` module (Node 22.5+), so there's no
+  native module to compile — no Python/C++ build tools needed on any platform.
 - Static, env-based admin login (no user table/signup — see "Admin login" below)
 - Path alias `@/` → `src/`
 

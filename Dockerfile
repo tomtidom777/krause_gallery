@@ -1,14 +1,12 @@
 # syntax=docker/dockerfile:1
 
 # ---------------------------------------------------------------------------
-# deps: install all dependencies (needs a C++ toolchain for better-sqlite3
-# in case no prebuilt binary matches the target platform).
+# deps: install all dependencies. No native build toolchain is needed here —
+# the app uses Node's built-in `node:sqlite` module instead of a compiled
+# native SQLite binding.
 # ---------------------------------------------------------------------------
 FROM node:22-bookworm-slim AS deps
 WORKDIR /app
-RUN apt-get update \
-  && apt-get install -y --no-install-recommends python3 make g++ \
-  && rm -rf /var/lib/apt/lists/*
 COPY package.json package-lock.json ./
 RUN npm ci
 
