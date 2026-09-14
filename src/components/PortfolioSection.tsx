@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { supabase } from '@/lib/supabase';
-import type { PortfolioImage, PortfolioSettings } from '@/lib/supabase';
+import { portfolioApi } from '@/lib/api';
+import type { PortfolioImage, PortfolioSettings } from '@/lib/api';
 import { Video } from 'lucide-react';
 
 export function PortfolioSection() {
@@ -9,12 +9,9 @@ export function PortfolioSection() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    Promise.all([
-      supabase.from('portfolio_settings').select('*').eq('id', 1).maybeSingle(),
-      supabase.from('portfolio_images').select('*').order('sort_order', { ascending: true }),
-    ]).then(([s, i]) => {
-      setSettings((s.data as PortfolioSettings) ?? null);
-      setImages((i.data as PortfolioImage[]) ?? []);
+    portfolioApi.get().then(({ settings, images }) => {
+      setSettings(settings);
+      setImages(images);
       setLoading(false);
     });
   }, []);

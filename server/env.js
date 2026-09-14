@@ -1,0 +1,59 @@
+import 'dotenv/config';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const currentDir = path.dirname(fileURLToPath(import.meta.url));
+const projectRoot = path.resolve(currentDir, '..');
+const dataDir = process.env.DATA_DIR
+  ? path.resolve(process.env.DATA_DIR)
+  : path.join(projectRoot, 'data');
+
+fs.mkdirSync(dataDir, { recursive: true });
+
+const dbPath = process.env.DB_PATH
+  ? path.resolve(process.env.DB_PATH)
+  : path.join(dataDir, 'gallery.db');
+
+// The admin login is intentionally static (single admin, no user table):
+// credentials come from the environment so they can be set per-deployment
+// (e.g. via docker-compose / .env) instead of living in a database.
+const ADMIN_USERNAME = process.env.ADMIN_USERNAME || 'admin';
+let ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
+if (!ADMIN_PASSWORD) {
+  ADMIN_PASSWORD = crypto.randomBytes(9).toString('base64url');
+  console.warn(
+    '\n[krause-gallery] WARNUNG: ADMIN_PASSWORD ist nicht gesetzt.\n' +
+      `[krause-gallery] Es wurde ein zufälliges Passwort erzeugt: ${ADMIN_PASSWORD}\n` +
+      '[krause-gallery] Setze ADMIN_USERNAME und ADMIN_PASSWORD in deiner .env-Datei, damit sich das Passwort nicht bei jedem Neustart ändert.\n',
+  );
+}
+
+// SESSION_SECRET signs admin login cookies. If it's not provided via env,
+// generate one once and persist it next to the database so sessions survive
+// restarts without forcing every deployment to pick a secret up front.
+const secretPath = path.join(dataDir, '.session_secret');
+let SESSION_SECRET = process.env.SESSION_SECRET;
+if (!SESSION_SECRET) {
+  if (fs.existsSync(secretPath)) {
+    SESSION_SECRET = fs.readFileSync(secretPath, 'utf8').trim();
+  } else {
+    SESSION_SECRET = crypto.randomBytes(48).toString('hex');
+    fs.writeFileSync(secretPath, SESSION_SECRET, { mode: 0o600 });
+  }
+}
+
+export const env = {
+  port: Number(process.env.PORT) || 3000,
+  nodeEnv: process.env.NODE_ENV || 'development',
+  dataDir,
+  dbPath,
+  adminUsername: ADMIN_USERNAME,
+  adminPassword: ADMIN_PASSWORD,
+  sessionSecret: SESSION_SECRET,
+  siteOrigin: process.env.SITE_ORIGIN || '',
+  googleClientId: process.env.GOOGLE_CLIENT_ID || '',
+  googleClientSecret: process.env.GOOGLE_CLIENT_SECRET || '',
+  distDir: path.join(projectRoot, 'dist'),
+};

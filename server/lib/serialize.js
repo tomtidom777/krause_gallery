@@ -1,0 +1,74 @@
+// Shared row -> JSON mapping helpers. SQLite has no native boolean type, so
+// `published`/flags are stored as 0/1 and converted to real booleans here.
+
+export function mapGallery(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    name: row.name,
+    date: row.date,
+    venue: row.venue,
+    description: row.description,
+    cover_url: row.cover_url,
+    published: !!row.published,
+    drive_folder_id: row.drive_folder_id,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+    protected: !!row.is_protected,
+    photo_count: row.photo_count ?? undefined,
+    share_token: row.share_token ?? undefined,
+  };
+}
+
+export function mapPhoto(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    gallery_id: row.gallery_id,
+    title: row.title,
+    preview_url: row.preview_url,
+    original_url: row.original_url,
+    sort_order: row.sort_order,
+    media_type: row.media_type,
+    video_url: row.video_url,
+    created_at: row.created_at,
+  };
+}
+
+export function mapPortfolioImage(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    title: row.title,
+    description: row.description,
+    image_url: row.image_url,
+    sort_order: row.sort_order,
+    media_type: row.media_type,
+    video_url: row.video_url,
+    created_at: row.created_at,
+  };
+}
+
+export function mapPortfolioSettings(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    title: row.title,
+    description: row.description,
+  };
+}
+
+export function mapSiteSettings(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    hero_title: row.hero_title,
+    hero_subtitle: row.hero_subtitle,
+    about_title: row.about_title,
+    about_subtitle: row.about_subtitle,
+    about_instagram: row.about_instagram,
+    about_email: row.about_email,
+    about_phone: row.about_phone,
+    updated_at: row.updated_at,
+  };
+}

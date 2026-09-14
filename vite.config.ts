@@ -16,5 +16,11 @@ export default defineConfig({
   server: {
     host: true,
     allowedHosts: true,
+    proxy: {
+      '/api': {
+        target: `http://localhost:${process.env.PORT || 3000}`,
+        changeOrigin: true,
+      },
+    },
   },
 });

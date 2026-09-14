@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { supabase } from '@/lib/supabase';
-import type { PortfolioImage, PortfolioSettings } from '@/lib/supabase';
+import { portfolioApi, adminPortfolioApi } from '@/lib/api';
+import type { PortfolioImage, PortfolioSettings } from '@/lib/api';
 import { Plus, Trash2, ArrowUp, ArrowDown, Save, Video, Image } from 'lucide-react';
 import { DriveFolderPicker } from '@/components/DriveFolderPicker';
 
@@ -19,20 +19,16 @@ export function AdminPortfolio() {
   const [mediaType, setMediaType] = useState<'photo' | 'video'>('photo');
 
   useEffect(() => {
-    Promise.all([
-      supabase.from('portfolio_settings').select('*').eq('id', 1).maybeSingle(),
-      supabase.from('portfolio_images').select('*').order('sort_order', { ascending: true }),
-    ]).then(([s, i]) => {
-      setSettings((s.data as PortfolioSettings) ?? null);
-      setImages((i.data as PortfolioImage[]) ?? []);
+    portfolioApi.get().then(({ settings, images }) => {
+      setSettings(settings);
+      setImages(images);
       setLoading(false);
     });
   }, []);
 
   const saveSettings = async () => {
     setSavingSettings(true);
-    await supabase.from('portfolio_settings').upsert({
-      id: 1,
+    await adminPortfolioApi.saveSettings({
       title: settings?.title ?? '',
       description: settings?.description ?? '',
     });
@@ -44,14 +40,12 @@ export function AdminPortfolio() {
   const addImage = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!url) return;
-    const maxOrder = images.length > 0 ? Math.max(...images.map((i) => i.sort_order)) : 0;
-    await supabase.from('portfolio_images').insert({
+    await adminPortfolioApi.addImage({
       title: title || '',
       description: desc || '',
       image_url: url,
       video_url: mediaType === 'video' ? videoUrl || url : null,
       media_type: mediaType,
-      sort_order: maxOrder + 1,
     });
     setTitle('');
     setDesc('');
@@ -63,7 +57,7 @@ export function AdminPortfolio() {
 
   const deleteImage = async (img: PortfolioImage) => {
     if (!confirm('Eintrag aus dem Portfolio entfernen?')) return;
-    await supabase.from('portfolio_images').delete().eq('id', img.id);
+    await adminPortfolioApi.removeImage(img.id);
     refreshImages();
   };
 
@@ -72,14 +66,14 @@ export function AdminPortfolio() {
     if (direction === 'up' && idx === 0) return;
     if (direction === 'down' && idx === images.length - 1) return;
     const swap = direction === 'up' ? images[idx - 1] : images[idx + 1];
-    await supabase.from('portfolio_images').update({ sort_order: swap.sort_order }).eq('id', img.id);
-    await supabase.from('portfolio_images').update({ sort_order: img.sort_order }).eq('id', swap.id);
+    await adminPortfolioApi.updateImage(img.id, { sort_order: swap.sort_order });
+    await adminPortfolioApi.updateImage(swap.id, { sort_order: img.sort_order });
     refreshImages();
   };
 
   const refreshImages = async () => {
-    const { data } = await supabase.from('portfolio_images').select('*').order('sort_order', { ascending: true });
-    setImages((data as PortfolioImage[]) ?? []);
+    const { images } = await portfolioApi.get();
+    setImages(images);
   };
 
   if (loading) return <p className="text-stone-500 text-sm">Lade …</p>;

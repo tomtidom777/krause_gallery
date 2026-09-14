@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
-import { supabase } from '@/lib/supabase';
-import type { Gallery, DriveFolder } from '@/lib/supabase';
+import { useState } from 'react';
+import { adminGalleriesApi, driveApi } from '@/lib/api';
+import type { Gallery, DriveFolder } from '@/lib/api';
 import { X, Lock, Unlock, HardDrive, RefreshCw } from 'lucide-react';
 
 export function AdminGalleryModal({
@@ -24,33 +24,17 @@ export function AdminGalleryModal({
   const [removePassword, setRemovePassword] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const [hasPassword, setHasPassword] = useState(false);
+  const hasPassword = gallery?.protected ?? false;
   const [folders, setFolders] = useState<DriveFolder[]>([]);
   const [loadingFolders, setLoadingFolders] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [syncResult, setSyncResult] = useState('');
 
-  useEffect(() => {
-    if (!gallery) return;
-    supabase
-      .from('gallery_secrets')
-      .select('gallery_id')
-      .eq('gallery_id', gallery.id)
-      .maybeSingle()
-      .then(({ data }) => setHasPassword(!!data));
-  }, [gallery]);
-
   const loadFolders = async () => {
     setLoadingFolders(true);
     try {
-      const session = (await supabase.auth.getSession()).data.session;
-      const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/google-drive-api/folders`, {
-        headers: { Authorization: `Bearer ${session?.access_token}` },
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setFolders((data.files ?? []) as DriveFolder[]);
-      }
+      const data = await driveApi.folders();
+      setFolders(data.files ?? []);
     } catch { /* ignore */ }
     setLoadingFolders(false);
   };
@@ -60,19 +44,10 @@ export function AdminGalleryModal({
     setSyncing(true);
     setSyncResult('');
     try {
-      const session = (await supabase.auth.getSession()).data.session;
-      const res = await fetch(
-        `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/google-drive-api/sync?folder_id=${driveFolderId}&gallery_id=${gallery.id}`,
-        { headers: { Authorization: `Bearer ${session?.access_token}` } },
-      );
-      const data = await res.json();
-      if (res.ok) {
-        setSyncResult(`${data.inserted} neue Fotos hinzugefügt, ${data.skipped} bereits vorhanden.`);
-      } else {
-        setSyncResult(`Fehler: ${data.error ?? 'Unbekannt'}`);
-      }
+      const data = await adminGalleriesApi.syncFromDrive(gallery.id, driveFolderId);
+      setSyncResult(`${data.inserted} neue Fotos hinzugefügt, ${data.skipped} bereits vorhanden.`);
     } catch (e) {
-      setSyncResult('Sync fehlgeschlagen.');
+      setSyncResult(e instanceof Error ? `Fehler: ${e.message}` : 'Sync fehlgeschlagen.');
     }
     setSyncing(false);
   };
@@ -82,52 +57,33 @@ export function AdminGalleryModal({
     setError('');
     setSaving(true);
 
-    let galleryId = gallery?.id;
+    try {
+      const payload = {
+        name,
+        date,
+        venue,
+        description,
+        cover_url: coverUrl,
+        published,
+        drive_folder_id: driveFolderId || null,
+      };
 
-    if (isEdit) {
-      const { error: updErr } = await supabase
-        .from('galleries')
-        .update({
-          name,
-          date,
-          venue,
-          description,
-          cover_url: coverUrl,
-          published,
-          drive_folder_id: driveFolderId || null,
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', gallery!.id);
-      if (updErr) { setError(updErr.message); setSaving(false); return; }
-    } else {
-      const { data, error: insErr } = await supabase
-        .from('galleries')
-        .insert({
-          name,
-          date,
-          venue,
-          description,
-          cover_url: coverUrl,
-          published,
-          drive_folder_id: driveFolderId || null,
-        })
-        .select()
-        .single();
-      if (insErr) { setError(insErr.message); setSaving(false); return; }
-      galleryId = (data as Gallery).id;
-    }
+      const saved = isEdit
+        ? await adminGalleriesApi.update(gallery!.id, payload)
+        : await adminGalleriesApi.create(payload);
 
-    // Handle password
-    if (galleryId) {
       if (removePassword) {
-        await supabase.rpc('set_gallery_password', { p_gallery_id: galleryId, p_password: '' });
+        await adminGalleriesApi.setPassword(saved.id, '');
       } else if (password) {
-        await supabase.rpc('set_gallery_password', { p_gallery_id: galleryId, p_password: password });
+        await adminGalleriesApi.setPassword(saved.id, password);
       }
-    }
 
-    setSaving(false);
-    onSaved();
+      setSaving(false);
+      onSaved();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Speichern fehlgeschlagen.');
+      setSaving(false);
+    }
   };
 
   return (

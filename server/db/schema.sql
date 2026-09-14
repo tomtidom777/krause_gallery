@@ -1,0 +1,82 @@
+-- KRAUSE Gallery — SQLite schema
+-- Mirrors the previous Supabase/Postgres schema (see git history under supabase/migrations)
+-- but adapted for SQLite: uuid -> TEXT, boolean -> INTEGER (0/1), timestamptz -> TEXT (ISO 8601).
+
+CREATE TABLE IF NOT EXISTS galleries (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  date TEXT NOT NULL,
+  venue TEXT NOT NULL DEFAULT '',
+  description TEXT NOT NULL DEFAULT '',
+  cover_url TEXT NOT NULL DEFAULT '',
+  published INTEGER NOT NULL DEFAULT 0,
+  drive_folder_id TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS gallery_secrets (
+  gallery_id TEXT PRIMARY KEY REFERENCES galleries(id) ON DELETE CASCADE,
+  password_hash TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS gallery_photos (
+  id TEXT PRIMARY KEY,
+  gallery_id TEXT NOT NULL REFERENCES galleries(id) ON DELETE CASCADE,
+  title TEXT NOT NULL DEFAULT '',
+  preview_url TEXT NOT NULL,
+  original_url TEXT NOT NULL,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  media_type TEXT NOT NULL DEFAULT 'photo',
+  video_url TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_gallery_photos_gallery ON gallery_photos(gallery_id);
+
+CREATE TABLE IF NOT EXISTS portfolio_settings (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  title TEXT NOT NULL DEFAULT 'Ausgewählte Arbeiten',
+  description TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS portfolio_images (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL DEFAULT '',
+  description TEXT NOT NULL DEFAULT '',
+  image_url TEXT NOT NULL,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  media_type TEXT NOT NULL DEFAULT 'photo',
+  video_url TEXT,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS site_settings (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  hero_title TEXT NOT NULL DEFAULT 'Galerien',
+  hero_subtitle TEXT NOT NULL DEFAULT 'Alle veröffentlichten Aufträge — zum Ansehen und Herunterladen.',
+  about_title TEXT NOT NULL DEFAULT 'Kontakt',
+  about_subtitle TEXT NOT NULL DEFAULT 'Fragen, Buchungen oder Anfragen — melde dich jederzeit.',
+  about_instagram TEXT NOT NULL DEFAULT '',
+  about_email TEXT NOT NULL DEFAULT '',
+  about_phone TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS gallery_links (
+  id TEXT PRIMARY KEY,
+  gallery_id TEXT NOT NULL REFERENCES galleries(id) ON DELETE CASCADE,
+  token TEXT NOT NULL UNIQUE,
+  created_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_gallery_links_gallery ON gallery_links(gallery_id);
+
+CREATE TABLE IF NOT EXISTS drive_tokens (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  access_token TEXT,
+  refresh_token TEXT,
+  expires_at TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);

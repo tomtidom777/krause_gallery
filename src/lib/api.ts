@@ -1,0 +1,189 @@
+// REST API client for the KRAUSE Gallery backend (server/). Replaces the
+// previous @supabase/supabase-js client — every request goes to our own
+// Express + SQLite server instead of a managed Supabase project.
+
+const API_BASE = '/api';
+
+export class ApiError extends Error {
+  status: number;
+  code?: string;
+  constructor(status: number, message: string, code?: string) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const res = await fetch(`${API_BASE}${path}`, {
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    ...options,
+  });
+
+  if (res.status === 204) return undefined as T;
+
+  const isJson = res.headers.get('content-type')?.includes('application/json');
+  const data = isJson ? await res.json().catch(() => null) : null;
+
+  if (!res.ok) {
+    const message = data?.error ?? `Anfrage fehlgeschlagen (${res.status})`;
+    throw new ApiError(res.status, message, data?.error);
+  }
+
+  return data as T;
+}
+
+const get = <T>(path: string) => request<T>(path);
+const post = <T>(path: string, body?: unknown) =>
+  request<T>(path, { method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) });
+const put = <T>(path: string, body?: unknown) =>
+  request<T>(path, { method: 'PUT', body: body === undefined ? undefined : JSON.stringify(body) });
+const del = <T>(path: string) => request<T>(path, { method: 'DELETE' });
+
+// ---------------------------------------------------------------------------
+// Types
+// ---------------------------------------------------------------------------
+
+export type Gallery = {
+  id: string;
+  name: string;
+  date: string;
+  venue: string;
+  description: string;
+  cover_url: string;
+  published: boolean;
+  drive_folder_id: string | null;
+  created_at: string;
+  updated_at: string;
+  protected: boolean;
+  photo_count?: number;
+  share_token?: string;
+};
+
+export type GalleryPhoto = {
+  id: string;
+  gallery_id: string;
+  title: string;
+  preview_url: string;
+  original_url: string;
+  sort_order: number;
+  media_type: string;
+  video_url: string | null;
+  created_at: string;
+};
+
+export type PortfolioSettings = {
+  id: number;
+  title: string;
+  description: string;
+};
+
+export type PortfolioImage = {
+  id: string;
+  title: string;
+  description: string;
+  image_url: string;
+  sort_order: number;
+  media_type: string;
+  video_url: string | null;
+  created_at: string;
+};
+
+export type DriveFolder = {
+  id: string;
+  name: string;
+};
+
+export type SiteSettings = {
+  id: number;
+  hero_title: string;
+  hero_subtitle: string;
+  about_title: string;
+  about_subtitle: string;
+  about_instagram: string;
+  about_email: string;
+  about_phone: string;
+  updated_at: string;
+};
+
+// ---------------------------------------------------------------------------
+// Admin auth (static credentials from server env vars — no user table)
+// ---------------------------------------------------------------------------
+
+export const authApi = {
+  login: (username: string, password: string) => post<{ ok: true }>('/admin/login', { username, password }),
+  logout: () => post<{ ok: true }>('/admin/logout'),
+  session: () => get<{ authenticated: boolean }>('/admin/session'),
+};
+
+// ---------------------------------------------------------------------------
+// Galleries
+// ---------------------------------------------------------------------------
+
+export const galleriesApi = {
+  list: () => get<Gallery[]>('/galleries'),
+  photos: (id: string) => get<GalleryPhoto[]>(`/galleries/${id}/photos`),
+  unlock: (id: string, password: string) => post<{ photos: GalleryPhoto[] }>(`/galleries/${id}/unlock`, { password }),
+  byShareToken: (token: string) => get<Gallery>(`/gallery-links/${token}`),
+};
+
+export const adminGalleriesApi = {
+  list: () => get<Gallery[]>('/admin/galleries'),
+  create: (payload: Partial<Gallery>) => post<Gallery>('/admin/galleries', payload),
+  update: (id: string, payload: Partial<Gallery>) => put<Gallery>(`/admin/galleries/${id}`, payload),
+  remove: (id: string) => del<{ ok: true }>(`/admin/galleries/${id}`),
+  setPassword: (id: string, password: string) =>
+    put<{ protected: boolean }>(`/admin/galleries/${id}/password`, { password }),
+  createLink: (id: string) => post<{ token: string }>(`/admin/galleries/${id}/link`),
+  removeLink: (id: string) => del<{ ok: true }>(`/admin/galleries/${id}/link`),
+  photos: (id: string) => get<GalleryPhoto[]>(`/admin/galleries/${id}/photos`),
+  addPhoto: (id: string, payload: Partial<GalleryPhoto>) =>
+    post<GalleryPhoto>(`/admin/galleries/${id}/photos`, payload),
+  updatePhoto: (id: string, photoId: string, payload: Partial<GalleryPhoto>) =>
+    put<GalleryPhoto>(`/admin/galleries/${id}/photos/${photoId}`, payload),
+  removePhoto: (id: string, photoId: string) => del<{ ok: true }>(`/admin/galleries/${id}/photos/${photoId}`),
+  syncFromDrive: (id: string, folderId: string) =>
+    get<{ total: number; inserted: number; skipped: number }>(
+      `/admin/drive/sync?folder_id=${encodeURIComponent(folderId)}&gallery_id=${encodeURIComponent(id)}`,
+    ),
+};
+
+// ---------------------------------------------------------------------------
+// Portfolio
+// ---------------------------------------------------------------------------
+
+export const portfolioApi = {
+  get: () => get<{ settings: PortfolioSettings | null; images: PortfolioImage[] }>('/portfolio'),
+};
+
+export const adminPortfolioApi = {
+  saveSettings: (payload: { title: string; description: string }) =>
+    put<PortfolioSettings>('/admin/portfolio/settings', payload),
+  addImage: (payload: Partial<PortfolioImage>) => post<PortfolioImage>('/admin/portfolio/images', payload),
+  updateImage: (id: string, payload: Partial<PortfolioImage>) =>
+    put<PortfolioImage>(`/admin/portfolio/images/${id}`, payload),
+  removeImage: (id: string) => del<{ ok: true }>(`/admin/portfolio/images/${id}`),
+};
+
+// ---------------------------------------------------------------------------
+// Site settings
+// ---------------------------------------------------------------------------
+
+export const siteSettingsApi = {
+  get: () => get<SiteSettings | null>('/site-settings'),
+  save: (payload: Partial<SiteSettings>) => put<SiteSettings>('/admin/site-settings', payload),
+};
+
+// ---------------------------------------------------------------------------
+// Google Drive
+// ---------------------------------------------------------------------------
+
+export const driveApi = {
+  status: () => get<{ connected: boolean }>('/admin/drive/status'),
+  connectUrl: () => `${API_BASE}/admin/drive/connect`,
+  disconnect: () => post<{ ok: true }>('/admin/drive/disconnect'),
+  folders: () => get<{ files: DriveFolder[] }>('/admin/drive/folders'),
+  files: (q: string) => get<{ files: Array<{ id: string; name: string; mimeType: string }> }>(`/admin/drive/files?q=${encodeURIComponent(q)}`),
+  imageUrl: (fileId: string, size: 'thumbnail' | 'full') => `${API_BASE}/drive/image?file_id=${fileId}&size=${size}`,
+};

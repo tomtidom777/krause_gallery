@@ -1,0 +1,19 @@
+services:
+  gallery:
+    build: .
+    container_name: krause-gallery
+    restart: unless-stopped
+    ports:
+      - "${PORT:-3000}:3000"
+    environment:
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+      SESSION_SECRET: ${SESSION_SECRET:-}
+      SITE_ORIGIN: ${SITE_ORIGIN:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      PORT: 3000
+    volumes:
+      # Persists the SQLite database (and the generated session secret)
+      # across container restarts/rebuilds.
+      - ./data:/app/data

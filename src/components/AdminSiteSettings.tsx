@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { supabase } from '@/lib/supabase';
-import type { SiteSettings } from '@/lib/supabase';
+import { siteSettingsApi } from '@/lib/api';
+import type { SiteSettings } from '@/lib/api';
 import { Save } from 'lucide-react';
 
 export function AdminSiteSettings() {
@@ -10,22 +10,16 @@ export function AdminSiteSettings() {
   const [savedAt, setSavedAt] = useState(false);
 
   useEffect(() => {
-    supabase
-      .from('site_settings')
-      .select('*')
-      .eq('id', 1)
-      .maybeSingle()
-      .then(({ data }) => {
-        setSettings((data as SiteSettings) ?? null);
-        setLoading(false);
-      });
+    siteSettingsApi.get().then((data) => {
+      setSettings(data);
+      setLoading(false);
+    });
   }, []);
 
   const save = async () => {
     if (!settings) return;
     setSaving(true);
-    await supabase.from('site_settings').upsert({
-      id: 1,
+    await siteSettingsApi.save({
       hero_title: settings.hero_title,
       hero_subtitle: settings.hero_subtitle,
       about_title: settings.about_title,
@@ -33,7 +27,6 @@ export function AdminSiteSettings() {
       about_instagram: settings.about_instagram,
       about_email: settings.about_email,
       about_phone: settings.about_phone,
-      updated_at: new Date().toISOString(),
     });
     setSaving(false);
     setSavedAt(true);

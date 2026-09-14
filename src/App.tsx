@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
-import { supabase } from '@/lib/supabase';
-import type { Session } from '@supabase/supabase-js';
+import { authApi } from '@/lib/api';
 import { Portal } from '@/components/Portal';
 import { Admin } from '@/components/Admin';
 
@@ -8,18 +7,19 @@ type Route = 'portfolio' | 'galleries' | 'about' | 'admin' | 'gallery';
 
 export default function App() {
   const [route, setRoute] = useState<Route>('portfolio');
-  const [session, setSession] = useState<Session | null>(null);
+  const [authenticated, setAuthenticated] = useState(false);
   const [authReady, setAuthReady] = useState(false);
 
+  const refreshSession = () => {
+    authApi
+      .session()
+      .then(({ authenticated: isAuthed }) => setAuthenticated(isAuthed))
+      .catch(() => setAuthenticated(false))
+      .finally(() => setAuthReady(true));
+  };
+
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session);
-      setAuthReady(true);
-    });
-    const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => {
-      setSession(s);
-    });
-    return () => sub.subscription.unsubscribe();
+    refreshSession();
   }, []);
 
   const [galleryToken, setGalleryToken] = useState<string | null>(null);
@@ -51,7 +51,14 @@ export default function App() {
   };
 
   if (route === 'admin') {
-    return <Admin session={session} authReady={authReady} navigate={navigate} />;
+    return (
+      <Admin
+        authenticated={authenticated}
+        authReady={authReady}
+        onAuthChange={refreshSession}
+        navigate={navigate}
+      />
+    );
   }
   return <Portal route={route} navigate={navigate} galleryToken={galleryToken} />;
 }

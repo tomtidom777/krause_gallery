@@ -1,11 +1,17 @@
 import { useState } from 'react';
-import { supabase } from '@/lib/supabase';
+import { authApi } from '@/lib/api';
 import { ArrowLeft } from 'lucide-react';
 
 type Route = 'portfolio' | 'galleries' | 'about' | 'admin';
 
-export function AdminLogin({ navigate }: { navigate: (r: Route) => void }) {
-  const [email, setEmail] = useState('');
+export function AdminLogin({
+  navigate,
+  onLoggedIn,
+}: {
+  navigate: (r: Route) => void;
+  onLoggedIn: () => void;
+}) {
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -14,8 +20,12 @@ export function AdminLogin({ navigate }: { navigate: (r: Route) => void }) {
     e.preventDefault();
     setError('');
     setLoading(true);
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
-    if (error) setError(error.message);
+    try {
+      await authApi.login(username, password);
+      onLoggedIn();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Anmeldung fehlgeschlagen.');
+    }
     setLoading(false);
   };
 
@@ -41,11 +51,12 @@ export function AdminLogin({ navigate }: { navigate: (r: Route) => void }) {
 
         <form onSubmit={submit} className="space-y-4 bg-white/[0.03] border border-white/10 rounded-2xl p-8">
           <div>
-            <label className="text-xs text-stone-400 tracking-wide uppercase block mb-1.5">E-Mail</label>
+            <label className="text-xs text-stone-400 tracking-wide uppercase block mb-1.5">Benutzername</label>
             <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              type="text"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              autoComplete="username"
               required
               className="w-full bg-transparent border border-white/15 rounded-lg px-4 py-2.5 focus:border-stone-400 focus:outline-none transition-colors"
             />
@@ -56,6 +67,7 @@ export function AdminLogin({ navigate }: { navigate: (r: Route) => void }) {
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
+              autoComplete="current-password"
               required
               className="w-full bg-transparent border border-white/15 rounded-lg px-4 py-2.5 focus:border-stone-400 focus:outline-none transition-colors"
             />
