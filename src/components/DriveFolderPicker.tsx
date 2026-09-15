@@ -55,8 +55,9 @@ export function DriveFolderPicker({
       const query = `'${folderId}' in parents and ${mimeQuery} and trashed=false`;
       const data = await driveApi.files(query);
       setFiles(data.files ?? []);
-    } catch {
-      setError('Dateien konnten nicht geladen werden.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Dateien konnten nicht geladen werden.');
+      setFiles([]);
     }
     setLoadingFiles(false);
   };
@@ -106,6 +107,12 @@ export function DriveFolderPicker({
       )}
 
       {loadingFiles && <p className="text-xs text-stone-500">Lade Dateien …</p>}
+
+      {!loadingFiles && selectedFolder && files.length === 0 && !error && (
+        <p className="text-xs text-stone-500">
+          Keine Fotos oder Videos in diesem Ordner gefunden (Unterordner werden nicht automatisch durchsucht).
+        </p>
+      )}
 
       {files.length > 0 && (
         <>

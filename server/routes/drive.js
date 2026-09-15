@@ -112,14 +112,33 @@ adminDriveRouter.post('/drive/disconnect', (_req, res) => {
   res.json({ ok: true });
 });
 
+// Included on every files.list call: without these, folders/files that live
+// in a Shared Drive ("Geteilte Ablage") — rather than the connected
+// account's own "My Drive" — silently come back empty, even though the
+// folder itself might still show up in another listing. Harmless no-op for
+// regular My Drive content.
+const SHARED_DRIVE_PARAMS = 'supportsAllDrives=true&includeItemsFromAllDrives=true&corpora=allDrives';
+
+async function forwardDriveError(driveRes, res, fallback) {
+  const body = await driveRes.text();
+  let message = fallback;
+  try {
+    message = JSON.parse(body)?.error?.message || fallback;
+  } catch {
+    /* not JSON, keep fallback */
+  }
+  res.status(driveRes.status).json({ error: message });
+}
+
 adminDriveRouter.get('/drive/folders', async (_req, res) => {
   const accessToken = await getValidAccessToken();
   if (!accessToken) return res.status(401).json({ error: 'Google Drive not connected' });
+  const query = encodeURIComponent("mimeType='application/vnd.google-apps.folder' and trashed=false");
   const driveRes = await fetch(
-    "https://www.googleapis.com/drive/v3/files?q=mimeType%3D'application%2Fvnd.google-apps.folder'&fields=files(id,name)&orderBy=name&pageSize=200",
+    `https://www.googleapis.com/drive/v3/files?q=${query}&fields=files(id,name)&orderBy=name&pageSize=200&${SHARED_DRIVE_PARAMS}`,
     { headers: { Authorization: `Bearer ${accessToken}` } },
   );
-  if (!driveRes.ok) return res.status(driveRes.status).json({ error: 'Failed to list folders' });
+  if (!driveRes.ok) return forwardDriveError(driveRes, res, 'Ordner konnten nicht geladen werden.');
   res.json(await driveRes.json());
 });
 
@@ -129,10 +148,10 @@ adminDriveRouter.get('/drive/files', async (req, res) => {
   const q = req.query.q;
   if (!q) return res.status(400).json({ error: 'Missing q parameter' });
   const driveRes = await fetch(
-    `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(String(q))}&fields=files(id,name,mimeType)&orderBy=name&pageSize=1000`,
+    `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(String(q))}&fields=files(id,name,mimeType)&orderBy=name&pageSize=1000&${SHARED_DRIVE_PARAMS}`,
     { headers: { Authorization: `Bearer ${accessToken}` } },
   );
-  if (!driveRes.ok) return res.status(driveRes.status).json({ error: 'Failed to list files' });
+  if (!driveRes.ok) return forwardDriveError(driveRes, res, 'Dateien konnten nicht geladen werden.');
   res.json(await driveRes.json());
 });
 
@@ -148,10 +167,10 @@ adminDriveRouter.get('/drive/sync', async (req, res) => {
     `'${folderId}' in parents and (mimeType contains 'image/' or mimeType contains 'video/') and trashed=false`,
   );
   const driveRes = await fetch(
-    `https://www.googleapis.com/drive/v3/files?q=${query}&fields=files(id,name,mimeType,thumbnailLink,webViewLink)&orderBy=name&pageSize=1000`,
+    `https://www.googleapis.com/drive/v3/files?q=${query}&fields=files(id,name,mimeType,thumbnailLink,webViewLink)&orderBy=name&pageSize=1000&${SHARED_DRIVE_PARAMS}`,
     { headers: { Authorization: `Bearer ${accessToken}` } },
   );
-  if (!driveRes.ok) return res.status(driveRes.status).json({ error: 'Failed to list files' });
+  if (!driveRes.ok) return forwardDriveError(driveRes, res, 'Dateien konnten nicht geladen werden.');
 
   const filesData = await driveRes.json();
   const files = filesData.files ?? [];
