@@ -7,7 +7,8 @@ import { AdminPhotos } from '@/components/AdminPhotos';
 import { AdminPortfolio } from '@/components/AdminPortfolio';
 import { AdminGalleryModal } from '@/components/AdminGalleryModal';
 import { AdminSiteSettings } from '@/components/AdminSiteSettings';
-import { Lock, LogOut, LayoutGrid, Briefcase, Eye, HardDrive, RefreshCw, Home, Link2, Copy, Check } from 'lucide-react';
+import { CoverBanner } from '@/components/CoverBanner';
+import { Lock, EyeOff, LogOut, LayoutGrid, Briefcase, Eye, HardDrive, RefreshCw, Home, Link2, Copy, Check } from 'lucide-react';
 
 type Route = 'portfolio' | 'galleries' | 'about' | 'admin';
 type Tab = 'galleries' | 'portfolio' | 'drive' | 'site';
@@ -319,12 +320,22 @@ function GalleryRow({
         {gallery.cover_url ? (
           <img src={gallery.cover_url} alt="" className="w-16 h-16 rounded-lg object-cover flex-shrink-0" />
         ) : (
-          <div className="w-16 h-16 rounded-lg bg-stone-800 flex-shrink-0" />
+          <CoverBanner
+            name={gallery.name}
+            size="thumbnail"
+            showText={false}
+            className="w-16 h-16 rounded-lg flex-shrink-0"
+          />
         )}
         <div className="min-w-0">
           <div className="flex items-center gap-2">
             <h3 className="text-lg font-medium truncate">{gallery.name}</h3>
             {gallery.protected && <Lock className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />}
+            {gallery.unlisted && (
+              <span title="Privat geteilt — nicht in der Übersicht">
+                <EyeOff className="w-3.5 h-3.5 text-stone-400 flex-shrink-0" />
+              </span>
+            )}
           </div>
           <p className="text-xs text-stone-400 mt-0.5">
             {formatDate(gallery.date)} · {gallery.venue} · {gallery.photo_count ?? '—'} Fotos

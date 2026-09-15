@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS galleries (
   description TEXT NOT NULL DEFAULT '',
   cover_url TEXT NOT NULL DEFAULT '',
   published INTEGER NOT NULL DEFAULT 0,
+  unlisted INTEGER NOT NULL DEFAULT 0,
   drive_folder_id TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL

@@ -48,8 +48,32 @@ if not set explicitly).
 ## Data
 All content (galleries, photos, portfolio, site text, gallery share links,
 Google Drive tokens) lives in the SQLite file at `data/gallery.db`. The
-schema is created automatically on first start (`server/db/schema.sql`).
-Back up that one file to back up the whole site.
+schema is created automatically on first start (`server/db/schema.sql`),
+and any columns added by later versions are migrated in automatically
+(`ensureColumn` in `server/db.js`).
+
+Cover images uploaded from the admin's own PC are stored as plain files
+under `data/uploads/` and served publicly at `/uploads/<file>`
+(`server/routes/uploads.js`). Back up the whole `data/` directory (not just
+`gallery.db`) to back up the whole site.
+
+## Gallery visibility
+Each gallery has two independent flags:
+- `published` — is it live at all? A draft (`published: false`) is never
+  reachable by visitors, only in the admin.
+- `unlisted` — hide it from the public galleries overview while still being
+  reachable via its share link (Admin → Galerien → "Link erstellen") or its
+  raw ID. Use this for privately shared client galleries. Gallery IDs are
+  random UUIDs and are never exposed in a public listing, so this is safe
+  even without a password; add a gallery password too for stricter access
+  control.
+
+## Gallery cover images
+Covers can be set three ways in the admin gallery dialog (`CoverImagePicker`):
+a pasted URL, a file uploaded from the admin's PC, or a Google Drive photo.
+Leaving it empty is also a valid choice — the site then renders an
+automatically generated gradient banner with the gallery's name, venue and
+year instead of a blank placeholder (`src/components/CoverBanner.tsx`).
 
 ## Google Drive integration (optional)
 The admin area's "Google Drive" tab lets you import photos/videos from Drive

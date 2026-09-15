@@ -53,6 +53,7 @@ export type Gallery = {
   description: string;
   cover_url: string;
   published: boolean;
+  unlisted: boolean;
   drive_folder_id: string | null;
   created_at: string;
   updated_at: string;
@@ -186,4 +187,25 @@ export const driveApi = {
   folders: () => get<{ files: DriveFolder[] }>('/admin/drive/folders'),
   files: (q: string) => get<{ files: Array<{ id: string; name: string; mimeType: string }> }>(`/admin/drive/files?q=${encodeURIComponent(q)}`),
   imageUrl: (fileId: string, size: 'thumbnail' | 'full') => `${API_BASE}/drive/image?file_id=${fileId}&size=${size}`,
+};
+
+// ---------------------------------------------------------------------------
+// File uploads (gallery/portfolio cover images from the admin's own PC)
+// ---------------------------------------------------------------------------
+
+export const uploadsApi = {
+  upload: async (file: File): Promise<{ url: string }> => {
+    const formData = new FormData();
+    formData.append('file', file);
+    const res = await fetch(`${API_BASE}/admin/uploads`, {
+      method: 'POST',
+      credentials: 'include',
+      body: formData,
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      throw new ApiError(res.status, data?.error ?? `Upload fehlgeschlagen (${res.status})`, data?.error);
+    }
+    return data as { url: string };
+  },
 };

@@ -6,6 +6,7 @@ import { formatDate } from '@/lib/format';
 import { GalleryView } from '@/components/GalleryView';
 import { PortfolioSection } from '@/components/PortfolioSection';
 import { FavoritesView } from '@/components/FavoritesView';
+import { CoverBanner } from '@/components/CoverBanner';
 
 type Route = 'portfolio' | 'galleries' | 'about' | 'admin' | 'gallery';
 
@@ -245,12 +246,16 @@ function GalleryCard({ gallery, onOpen }: { gallery: Gallery; onOpen: () => void
             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
           />
         ) : (
-          <div className="w-full h-full bg-stone-900 flex items-center justify-center">
-            <span className="text-stone-600 text-xs">Kein Titelbild</span>
-          </div>
+          <CoverBanner
+            name={gallery.name}
+            venue={gallery.venue}
+            date={gallery.date}
+            showText={false}
+            className="w-full h-full"
+          />
         )}
         <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/10 to-transparent" />
-        {gallery.cover_url && (
+        {gallery.photo_count !== undefined && (
           <div className="absolute top-4 right-4">
             <div className="bg-black/60 backdrop-blur-sm px-3 py-1 rounded-full text-xs text-stone-200">
               {gallery.photo_count ?? '—'} Fotos

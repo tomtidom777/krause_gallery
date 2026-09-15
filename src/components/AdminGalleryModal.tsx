@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { adminGalleriesApi, driveApi } from '@/lib/api';
 import type { Gallery, DriveFolder } from '@/lib/api';
-import { X, Lock, Unlock, HardDrive, RefreshCw } from 'lucide-react';
+import { X, Lock, Unlock, HardDrive, RefreshCw, EyeOff } from 'lucide-react';
+import { CoverImagePicker } from '@/components/CoverImagePicker';
 
 export function AdminGalleryModal({
   gallery,
@@ -19,6 +20,7 @@ export function AdminGalleryModal({
   const [description, setDescription] = useState(gallery?.description ?? '');
   const [coverUrl, setCoverUrl] = useState(gallery?.cover_url ?? '');
   const [published, setPublished] = useState(gallery?.published ?? false);
+  const [unlisted, setUnlisted] = useState(gallery?.unlisted ?? false);
   const [driveFolderId, setDriveFolderId] = useState(gallery?.drive_folder_id ?? '');
   const [password, setPassword] = useState('');
   const [removePassword, setRemovePassword] = useState(false);
@@ -65,6 +67,7 @@ export function AdminGalleryModal({
         description,
         cover_url: coverUrl,
         published,
+        unlisted,
         drive_folder_id: driveFolderId || null,
       };
 
@@ -114,9 +117,7 @@ export function AdminGalleryModal({
           <Field label="Beschreibung">
             <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={3} className="modal-input resize-none" />
           </Field>
-          <Field label="Titelbild (URL)">
-            <input value={coverUrl} onChange={(e) => setCoverUrl(e.target.value)} placeholder="https://…" className="modal-input" />
-          </Field>
+          <CoverImagePicker value={coverUrl} onChange={setCoverUrl} name={name} venue={venue} date={date} />
           <div className="border border-white/10 rounded-lg p-4 space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 text-sm text-stone-200">
@@ -177,7 +178,11 @@ export function AdminGalleryModal({
               type="password"
               value={password}
               onChange={(e) => { setPassword(e.target.value); setRemovePassword(false); }}
-              placeholder={isEdit ? 'Neues Passwort (leer = unverändert)' : 'Passwort (leer = öffentlich)'}
+              placeholder={
+                isEdit && hasPassword
+                  ? 'Neues Passwort (leer = Schutz bleibt wie er ist)'
+                  : 'Passwort (leer = kein Passwortschutz)'
+              }
               className="modal-input"
             />
             {isEdit && hasPassword && (
@@ -193,15 +198,28 @@ export function AdminGalleryModal({
             )}
           </div>
 
-          <label className="flex items-center gap-2 text-sm text-stone-200 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={published}
-              onChange={(e) => setPublished(e.target.checked)}
-              className="accent-stone-400"
-            />
-            Veröffentlicht
-          </label>
+          <div className="space-y-2">
+            <label className="flex items-center gap-2 text-sm text-stone-200 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={published}
+                onChange={(e) => setPublished(e.target.checked)}
+                className="accent-stone-400"
+              />
+              Veröffentlicht
+            </label>
+            <label className={`flex items-center gap-2 text-sm cursor-pointer ${published ? 'text-stone-200' : 'text-stone-600'}`}>
+              <input
+                type="checkbox"
+                checked={unlisted}
+                disabled={!published}
+                onChange={(e) => setUnlisted(e.target.checked)}
+                className="accent-stone-400"
+              />
+              <EyeOff className="w-3.5 h-3.5 flex-shrink-0" />
+              Privat teilen — nicht in der Galerie-Übersicht, nur per Link erreichbar
+            </label>
+          </div>
 
           {error && <p className="text-sm text-red-400">{error}</p>}
 

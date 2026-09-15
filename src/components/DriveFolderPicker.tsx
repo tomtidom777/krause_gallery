@@ -6,9 +6,17 @@ import { HardDrive, RefreshCw } from 'lucide-react';
 export function DriveFolderPicker({
   onPick,
   label = 'Aus Drive hinzufügen',
+  mediaFilter = 'all',
+  size = 'thumbnail',
+  buttonLabel = 'Ausgewähltes Foto hinzufügen',
 }: {
   onPick: (fileId: string, fileName: string, isVideo: boolean) => void;
   label?: string;
+  /** Restrict the file list to images, videos, or both (default). */
+  mediaFilter?: 'all' | 'image' | 'video';
+  /** Which proxied image size onPick's fileId/url should resolve to. */
+  size?: 'thumbnail' | 'full';
+  buttonLabel?: string;
 }) {
   const [folders, setFolders] = useState<DriveFolder[]>([]);
   const [loading, setLoading] = useState(false);
@@ -30,6 +38,13 @@ export function DriveFolderPicker({
     setLoading(false);
   };
 
+  const mimeQuery =
+    mediaFilter === 'image'
+      ? "mimeType contains 'image/'"
+      : mediaFilter === 'video'
+        ? "mimeType contains 'video/'"
+        : "(mimeType contains 'image/' or mimeType contains 'video/')";
+
   const loadFiles = async (folderId: string) => {
     setSelectedFolder(folderId);
     setSelectedFile('');
@@ -37,7 +52,7 @@ export function DriveFolderPicker({
     setLoadingFiles(true);
     setError('');
     try {
-      const query = `'${folderId}' in parents and (mimeType contains 'image/' or mimeType contains 'video/') and trashed=false`;
+      const query = `'${folderId}' in parents and ${mimeQuery} and trashed=false`;
       const data = await driveApi.files(query);
       setFiles(data.files ?? []);
     } catch {
@@ -51,7 +66,7 @@ export function DriveFolderPicker({
     const file = files.find((f) => f.id === selectedFile);
     const isVideo = file?.mimeType?.includes('video/') ?? false;
     onPick(
-      driveApi.imageUrl(selectedFile, 'thumbnail'),
+      driveApi.imageUrl(selectedFile, size),
       file?.name ?? 'Media',
       isVideo,
     );
@@ -110,7 +125,7 @@ export function DriveFolderPicker({
             disabled={!selectedFile}
             className="text-xs bg-stone-100 text-stone-900 px-3 py-2 rounded-md font-medium hover:bg-white transition-colors disabled:opacity-50"
           >
-            Ausgewähltes Foto hinzufügen
+            {buttonLabel}
           </button>
         </>
       )}
