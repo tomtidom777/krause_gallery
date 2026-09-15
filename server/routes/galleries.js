@@ -35,7 +35,11 @@ function listPhotos(galleryId) {
 export const publicGalleriesRouter = express.Router();
 
 publicGalleriesRouter.get('/galleries', (_req, res) => {
-  const rows = db.prepare(`${GALLERY_SELECT} WHERE g.published = 1 ORDER BY g.date DESC`).all();
+  // Unlisted galleries are still reachable (via their share link, or the
+  // admin), they're just excluded from this public overview.
+  const rows = db
+    .prepare(`${GALLERY_SELECT} WHERE g.published = 1 AND g.unlisted = 0 ORDER BY g.date DESC`)
+    .all();
   res.json(rows.map(mapGallery));
 });
 
@@ -86,15 +90,23 @@ adminGalleriesRouter.get('/galleries', (_req, res) => {
 });
 
 adminGalleriesRouter.post('/galleries', (req, res) => {
-  const { name, date, venue = '', description = '', cover_url = '', published = false, drive_folder_id = null } =
-    req.body ?? {};
+  const {
+    name,
+    date,
+    venue = '',
+    description = '',
+    cover_url = '',
+    published = false,
+    unlisted = false,
+    drive_folder_id = null,
+  } = req.body ?? {};
   if (!name || !date) return res.status(400).json({ error: 'name und date sind erforderlich.' });
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
   db.prepare(
-    `INSERT INTO galleries (id, name, date, venue, description, cover_url, published, drive_folder_id, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).run(id, name, date, venue, description, cover_url, published ? 1 : 0, drive_folder_id || null, now, now);
+    `INSERT INTO galleries (id, name, date, venue, description, cover_url, published, unlisted, drive_folder_id, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(id, name, date, venue, description, cover_url, published ? 1 : 0, unlisted ? 1 : 0, drive_folder_id || null, now, now);
   res.status(201).json(mapGallery(getGalleryRow(id)));
 });
 
@@ -108,12 +120,24 @@ adminGalleriesRouter.put('/galleries/:id', (req, res) => {
     description = existing.description,
     cover_url = existing.cover_url,
     published = !!existing.published,
+    unlisted = !!existing.unlisted,
     drive_folder_id = existing.drive_folder_id,
   } = req.body ?? {};
   db.prepare(
-    `UPDATE galleries SET name = ?, date = ?, venue = ?, description = ?, cover_url = ?, published = ?, drive_folder_id = ?, updated_at = ?
+    `UPDATE galleries SET name = ?, date = ?, venue = ?, description = ?, cover_url = ?, published = ?, unlisted = ?, drive_folder_id = ?, updated_at = ?
      WHERE id = ?`,
-  ).run(name, date, venue, description, cover_url, published ? 1 : 0, drive_folder_id || null, new Date().toISOString(), req.params.id);
+  ).run(
+    name,
+    date,
+    venue,
+    description,
+    cover_url,
+    published ? 1 : 0,
+    unlisted ? 1 : 0,
+    drive_folder_id || null,
+    new Date().toISOString(),
+    req.params.id,
+  );
   res.json(mapGallery(getGalleryRow(req.params.id)));
 });
 

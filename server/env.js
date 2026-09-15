@@ -12,6 +12,9 @@ const dataDir = process.env.DATA_DIR
 
 fs.mkdirSync(dataDir, { recursive: true });
 
+const uploadsDir = path.join(dataDir, 'uploads');
+fs.mkdirSync(uploadsDir, { recursive: true });
+
 const dbPath = process.env.DB_PATH
   ? path.resolve(process.env.DB_PATH)
   : path.join(dataDir, 'gallery.db');
@@ -48,6 +51,7 @@ export const env = {
   port: Number(process.env.PORT) || 3000,
   nodeEnv: process.env.NODE_ENV || 'development',
   dataDir,
+  uploadsDir,
   dbPath,
   adminUsername: ADMIN_USERNAME,
   adminPassword: ADMIN_PASSWORD,

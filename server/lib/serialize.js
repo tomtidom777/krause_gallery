@@ -11,6 +11,7 @@ export function mapGallery(row) {
     description: row.description,
     cover_url: row.cover_url,
     published: !!row.published,
+    unlisted: !!row.unlisted,
     drive_folder_id: row.drive_folder_id,
     created_at: row.created_at,
     updated_at: row.updated_at,
@@ -69,6 +70,7 @@ export function mapSiteSettings(row) {
     about_instagram: row.about_instagram,
     about_email: row.about_email,
     about_phone: row.about_phone,
+    permalink_base_url: row.permalink_base_url ?? '',
     updated_at: row.updated_at,
   };
 }

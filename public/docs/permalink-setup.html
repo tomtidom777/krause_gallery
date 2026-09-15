@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Permalink-Einrichtung — KRAUSE Gallery</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: #0a0a0a;
+    color: #e7e5e4;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    line-height: 1.6;
+  }
+  main { max-width: 760px; margin: 0 auto; padding: 48px 24px 96px; }
+  header { margin-bottom: 48px; }
+  h1 { font-weight: 300; font-size: 2rem; letter-spacing: -0.01em; margin: 0 0 12px; }
+  .lead { color: #a8a29e; font-size: 0.95rem; max-width: 60ch; }
+  h2 { font-weight: 400; font-size: 1.15rem; margin: 0 0 8px; display: flex; align-items: center; gap: 12px; }
+  .step-num {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 28px; height: 28px; border-radius: 999px;
+    background: #f5f5f4; color: #1c1917; font-size: 0.85rem; font-weight: 600;
+    flex-shrink: 0;
+  }
+  section.step {
+    border: 1px solid rgba(255,255,255,0.08);
+    background: rgba(255,255,255,0.02);
+    border-radius: 12px;
+    padding: 20px 24px;
+    margin-bottom: 16px;
+  }
+  p { color: #d6d3d1; font-size: 0.92rem; }
+  a { color: #fbbf24; text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .btn-link {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: #f5f5f4; color: #1c1917 !important;
+    padding: 8px 14px; border-radius: 8px; font-size: 0.85rem; font-weight: 500;
+    margin-top: 6px;
+  }
+  .btn-link:hover { background: #fff; text-decoration: none; }
+  code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  code.inline {
+    background: rgba(255,255,255,0.08); padding: 2px 6px; border-radius: 4px; font-size: 0.85em;
+  }
+  .code-wrap { position: relative; margin-top: 10px; }
+  pre {
+    background: #111; border: 1px solid rgba(255,255,255,0.08); border-radius: 10px;
+    padding: 16px; font-size: 0.8rem; overflow-x: auto; margin: 0; color: #d6d3d1;
+  }
+  .copy-btn {
+    position: absolute; top: 10px; right: 10px;
+    background: rgba(255,255,255,0.08); color: #e7e5e4; border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 6px; padding: 5px 10px; font-size: 0.75rem; cursor: pointer;
+  }
+  .copy-btn:hover { background: rgba(255,255,255,0.15); }
+  .note {
+    border-left: 3px solid #fbbf24; padding: 8px 14px; margin-top: 12px;
+    background: rgba(251,191,36,0.06); font-size: 0.85rem; color: #d6d3d1; border-radius: 0 6px 6px 0;
+  }
+  footer { margin-top: 56px; color: #78716c; font-size: 0.8rem; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Permalinks für Galerien einrichten</h1>
+    <p class="lead">
+      Galerie-Links, die auch dann noch funktionieren, wenn sich Hoster oder Domain
+      später einmal ändern. Ein kostenloser Cloudflare Worker leitet einen für
+      immer festen Link auf die jeweils aktuelle Adresse der Galerie weiter —
+      bei einem Wechsel aktualisierst du nur eine Einstellung, alle bereits
+      verschickten Links bleiben gültig.
+    </p>
+  </header>
+
+  <section class="step">
+    <h2><span class="step-num">1</span> Kostenloses Cloudflare-Konto</h2>
+    <p>Falls noch nicht vorhanden: Konto erstellen (keine Kreditkarte nötig für Workers).</p>
+    <a class="btn-link" href="https://dash.cloudflare.com/sign-up" target="_blank" rel="noopener">Cloudflare-Konto erstellen ↗</a>
+  </section>
+
+  <section class="step">
+    <h2><span class="step-num">2</span> Worker anlegen</h2>
+    <p>
+      Im Dashboard zu <strong>Workers &amp; Pages</strong>, dann
+      <strong>„Create" → „Create Worker"</strong>. Einen Namen vergeben,
+      z. B. <code class="inline">krause-gallery-permalink</code> — dieser Name
+      wird Teil deiner für-immer-festen Adresse
+      (<code class="inline">https://krause-gallery-permalink.DEIN-NAME.workers.dev</code>).
+      Mit „Deploy" bestätigen (der Platzhalter-Code ist erstmal egal, kommt in Schritt 3).
+    </p>
+    <a class="btn-link" href="https://dash.cloudflare.com/?to=/:account/workers-and-pages" target="_blank" rel="noopener">Workers &amp; Pages öffnen ↗</a>
+  </section>
+
+  <section class="step">
+    <h2><span class="step-num">3</span> Code einfügen</h2>
+    <p>
+      Im Worker auf <strong>„Edit code"</strong> klicken, den kompletten Inhalt
+      des Editors ersetzen durch den Code unten (liegt im Projekt auch unter
+      <code class="inline">cloudflare-permalink/worker.js</code>), dann
+      <strong>„Deploy"</strong>.
+    </p>
+    <div class="code-wrap">
+      <button class="copy-btn" onclick="copyCode(this)">Kopieren</button>
+      <pre id="worker-code">export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    const match = url.pathname.match(/^\/g\/([A-Za-z0-9-]+)\/?$/);
+
+    if (!match) {
+      return new Response(
+        'KRAUSE Gallery Permalink-Dienst.\n\nNutzung: /g/&lt;token&gt;',
+        { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8' } },
+      );
+    }
+
+    const base = (env.CURRENT_BASE_URL || '').trim().replace(/\/+$/, '');
+    if (!base) {
+      return new Response('CURRENT_BASE_URL ist nicht konfiguriert.', { status: 500 });
+    }
+
+    const token = match[1];
+    const target = `${base}/#gallery/${token}`;
+    return Response.redirect(target, 302);
+  },
+};</pre>
+    </div>
+  </section>
+
+  <section class="step">
+    <h2><span class="step-num">4</span> Ziel-Adresse eintragen</h2>
+    <p>
+      Im Worker zu <strong>„Settings" → „Variables"</strong>, eine Variable
+      hinzufügen:
+    </p>
+    <p>
+      <code class="inline">CURRENT_BASE_URL</code> =
+      die Adresse, unter der die Galerie <strong>aktuell</strong> erreichbar ist
+      (z. B. <code class="inline">https://deine-domain.de</code> oder, lokal über
+      Tailscale, <code class="inline">http://dein-server:3000</code>). „Save" klicken.
+    </p>
+    <div class="note">
+      Wechselt später Hoster oder Domain: nur diese eine Variable aktualisieren.
+      Kein Redeploy des Codes nötig, keine Änderung an bereits verschickten Links.
+    </div>
+  </section>
+
+  <section class="step">
+    <h2><span class="step-num">5</span> Permalink-Basis in der App eintragen</h2>
+    <p>
+      Im Adminbereich unter <strong>„Startseite"</strong> die neue Adresse deines
+      Workers eintragen, z. B.
+      <code class="inline">https://krause-gallery-permalink.DEIN-NAME.workers.dev</code>.
+      Ab dann bauen neu erstellte „Link erstellen"-Buttons bei Galerien automatisch
+      auf dieser Adresse auf statt auf der aktuell im Browser aufgerufenen Domain.
+    </p>
+  </section>
+
+  <section class="step">
+    <h2><span class="step-num">6</span> Fertig</h2>
+    <p>
+      Ein Galerie-Link sieht jetzt so aus:<br />
+      <code class="inline">https://krause-gallery-permalink.DEIN-NAME.workers.dev/g/&lt;token&gt;</code><br />
+      — und leitet automatisch auf die aktuelle Galerie-Adresse weiter, egal wo
+      die App gerade gehostet ist.
+    </p>
+  </section>
+
+  <footer>
+    Diese Seite liegt im Repo unter <code class="inline">public/docs/permalink-setup.html</code>
+    und ist auch offline nutzbar (einfach die Datei im Browser öffnen).
+  </footer>
+</main>
+
+<script>
+  function copyCode(btn) {
+    const text = document.getElementById('worker-code').innerText;
+    navigator.clipboard.writeText(text).then(() => {
+      const original = btn.textContent;
+      btn.textContent = 'Kopiert ✓';
+      setTimeout(() => { btn.textContent = original; }, 1500);
+    });
+  }
+</script>
+</body>
+</html>

@@ -26,10 +26,21 @@ adminSettingsRouter.put('/site-settings', (req, res) => {
     about_instagram = existing.about_instagram,
     about_email = existing.about_email,
     about_phone = existing.about_phone,
+    permalink_base_url = existing.permalink_base_url,
   } = req.body ?? {};
   db.prepare(
     `UPDATE site_settings SET hero_title = ?, hero_subtitle = ?, about_title = ?, about_subtitle = ?,
-       about_instagram = ?, about_email = ?, about_phone = ?, updated_at = ? WHERE id = 1`,
-  ).run(hero_title, hero_subtitle, about_title, about_subtitle, about_instagram, about_email, about_phone, new Date().toISOString());
+       about_instagram = ?, about_email = ?, about_phone = ?, permalink_base_url = ?, updated_at = ? WHERE id = 1`,
+  ).run(
+    hero_title,
+    hero_subtitle,
+    about_title,
+    about_subtitle,
+    about_instagram,
+    about_email,
+    about_phone,
+    (permalink_base_url || '').trim().replace(/\/+$/, ''),
+    new Date().toISOString(),
+  );
   res.json(mapSiteSettings(getSettings()));
 });

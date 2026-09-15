@@ -18,6 +18,20 @@ db.exec('PRAGMA foreign_keys = ON');
 
 db.exec(fs.readFileSync(schemaPath, 'utf8'));
 
+// Lightweight column migrations: schema.sql only CREATEs tables, so columns
+// added after a database already exists need to be ALTERed in here. Each
+// entry is idempotent (checked against PRAGMA table_info before applying).
+function ensureColumn(table, column, definition) {
+  const columns = db.prepare(`PRAGMA table_info(${table})`).all();
+  const exists = columns.some((c) => c.name === column);
+  if (!exists) {
+    db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+  }
+}
+
+ensureColumn('galleries', 'unlisted', "INTEGER NOT NULL DEFAULT 0");
+ensureColumn('site_settings', 'permalink_base_url', "TEXT NOT NULL DEFAULT ''");
+
 // Seed the singleton settings rows so the app has sane defaults on first run.
 // (No demo galleries/photos are seeded — a fresh deployment starts empty.)
 const now = new Date().toISOString();

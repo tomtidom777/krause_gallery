@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { authApi, adminGalleriesApi, driveApi } from '@/lib/api';
+import { authApi, adminGalleriesApi, driveApi, siteSettingsApi } from '@/lib/api';
 import type { Gallery } from '@/lib/api';
 import { formatDate } from '@/lib/format';
 import { AdminLogin } from '@/components/AdminLogin';
@@ -7,7 +7,8 @@ import { AdminPhotos } from '@/components/AdminPhotos';
 import { AdminPortfolio } from '@/components/AdminPortfolio';
 import { AdminGalleryModal } from '@/components/AdminGalleryModal';
 import { AdminSiteSettings } from '@/components/AdminSiteSettings';
-import { Lock, LogOut, LayoutGrid, Briefcase, Eye, HardDrive, RefreshCw, Home, Link2, Copy, Check } from 'lucide-react';
+import { CoverBanner } from '@/components/CoverBanner';
+import { Lock, EyeOff, LogOut, LayoutGrid, Briefcase, Eye, HardDrive, RefreshCw, Home, Link2, Copy, Check } from 'lucide-react';
 
 type Route = 'portfolio' | 'galleries' | 'about' | 'admin';
 type Tab = 'galleries' | 'portfolio' | 'drive' | 'site';
@@ -31,6 +32,7 @@ export function Admin({
   const [managingPhotos, setManagingPhotos] = useState<Gallery | null>(null);
   const [driveConnected, setDriveConnected] = useState(false);
   const [driveChecking, setDriveChecking] = useState(false);
+  const [permalinkBaseUrl, setPermalinkBaseUrl] = useState('');
 
   const fetchGalleries = async () => {
     setLoading(true);
@@ -47,6 +49,10 @@ export function Admin({
     if (!authenticated) return;
     fetchGalleries();
     checkDriveStatus();
+    siteSettingsApi
+      .get()
+      .then((s) => setPermalinkBaseUrl(s?.permalink_base_url ?? ''))
+      .catch(() => setPermalinkBaseUrl(''));
   }, [authenticated]);
 
   const checkDriveStatus = async () => {
@@ -175,6 +181,7 @@ export function Admin({
                   <GalleryRow
                     key={g.id}
                     gallery={g}
+                    permalinkBaseUrl={permalinkBaseUrl}
                     onEdit={() => setEditingGallery(g)}
                     onPhotos={() => setManagingPhotos(g)}
                     onTogglePublished={() => togglePublished(g)}
@@ -285,6 +292,7 @@ function TabButton({
 
 function GalleryRow({
   gallery,
+  permalinkBaseUrl,
   onEdit,
   onPhotos,
   onTogglePublished,
@@ -293,6 +301,7 @@ function GalleryRow({
   onDeleteLink,
 }: {
   gallery: Gallery;
+  permalinkBaseUrl: string;
   onEdit: () => void;
   onPhotos: () => void;
   onTogglePublished: () => void;
@@ -303,8 +312,14 @@ function GalleryRow({
   const [copied, setCopied] = useState(false);
   const [showLink, setShowLink] = useState(false);
 
+  // Prefer the stable Cloudflare Worker permalink (survives hosting/domain
+  // changes, see public/docs/permalink-setup.html) when one is configured;
+  // otherwise fall back to a link on whatever domain this admin page is
+  // currently open on.
   const shareUrl = gallery.share_token
-    ? `${window.location.origin}${window.location.pathname}#gallery/${gallery.share_token}`
+    ? permalinkBaseUrl
+      ? `${permalinkBaseUrl.replace(/\/+$/, '')}/g/${gallery.share_token}`
+      : `${window.location.origin}${window.location.pathname}#gallery/${gallery.share_token}`
     : '';
 
   const copyLink = () => {
@@ -319,12 +334,22 @@ function GalleryRow({
         {gallery.cover_url ? (
           <img src={gallery.cover_url} alt="" className="w-16 h-16 rounded-lg object-cover flex-shrink-0" />
         ) : (
-          <div className="w-16 h-16 rounded-lg bg-stone-800 flex-shrink-0" />
+          <CoverBanner
+            name={gallery.name}
+            size="thumbnail"
+            showText={false}
+            className="w-16 h-16 rounded-lg flex-shrink-0"
+          />
         )}
         <div className="min-w-0">
           <div className="flex items-center gap-2">
             <h3 className="text-lg font-medium truncate">{gallery.name}</h3>
             {gallery.protected && <Lock className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />}
+            {gallery.unlisted && (
+              <span title="Privat geteilt — nicht in der Übersicht">
+                <EyeOff className="w-3.5 h-3.5 text-stone-400 flex-shrink-0" />
+              </span>
+            )}
           </div>
           <p className="text-xs text-stone-400 mt-0.5">
             {formatDate(gallery.date)} · {gallery.venue} · {gallery.photo_count ?? '—'} Fotos
