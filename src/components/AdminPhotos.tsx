@@ -9,16 +9,17 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
   const [photos, setPhotos] = useState<GalleryPhoto[]>([]);
   const [loading, setLoading] = useState(true);
   const [title, setTitle] = useState('');
-  const [previewUrl, setPreviewUrl] = useState('');
-  const [originalUrl, setOriginalUrl] = useState('');
-  const [videoUrl, setVideoUrl] = useState('');
+  const [mediaUrl, setMediaUrl] = useState('');
+  const [posterUrl, setPosterUrl] = useState('');
   const [mediaType, setMediaType] = useState<'photo' | 'video'>('photo');
   const [adding, setAdding] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [syncResult, setSyncResult] = useState('');
   const [pickingMedia, setPickingMedia] = useState(false);
   const [pickerError, setPickerError] = useState('');
-  const [useClassicPicker, setUseClassicPicker] = useState(false);
+  // The classic dropdown-based picker is the default (only needs the OAuth
+  // connection, no separate API key) — the native Google Picker is opt-in.
+  const [useClassicPicker, setUseClassicPicker] = useState(true);
   const [uploadingMedia, setUploadingMedia] = useState(false);
   const [uploadError, setUploadError] = useState('');
 
@@ -38,19 +39,21 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
 
   const addPhoto = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!previewUrl || !originalUrl) return;
+    if (!mediaUrl) return;
     setAdding(true);
+    // One URL is enough — for a photo it's both the preview and the full
+    // original; for a video, the optional poster falls back to the video
+    // itself if left blank (matches how Drive/local uploads already work).
     await adminGalleriesApi.addPhoto(gallery.id, {
       title: title || '',
-      preview_url: previewUrl,
-      original_url: originalUrl,
-      video_url: mediaType === 'video' ? videoUrl || originalUrl : null,
+      preview_url: mediaType === 'video' ? posterUrl || mediaUrl : mediaUrl,
+      original_url: mediaUrl,
+      video_url: mediaType === 'video' ? mediaUrl : null,
       media_type: mediaType,
     });
     setTitle('');
-    setPreviewUrl('');
-    setOriginalUrl('');
-    setVideoUrl('');
+    setMediaUrl('');
+    setPosterUrl('');
     setMediaType('photo');
     setAdding(false);
     fetchPhotos();
@@ -186,30 +189,29 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
                 <span>Aus Google Drive</span>
               </div>
               {useClassicPicker ? (
-                <DriveFolderPicker onPick={addFromClassicPicker} label="Foto oder Video aus Drive" />
-              ) : (
                 <>
+                  <DriveFolderPicker onPick={addFromClassicPicker} label="Foto oder Video aus Drive" />
                   <button
                     type="button"
-                    onClick={pickFromDrive}
-                    disabled={pickingMedia}
-                    className="w-full text-xs bg-stone-100 text-stone-900 px-3 py-2 rounded-md font-medium hover:bg-white transition-colors disabled:opacity-50"
-                  >
-                    {pickingMedia ? 'Lädt …' : 'Fotos/Videos durchsuchen …'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setUseClassicPicker(true)}
+                    onClick={() => setUseClassicPicker(false)}
                     className="text-xs text-stone-500 hover:text-stone-300 underline transition-colors"
                   >
-                    Popup-Probleme? Einfache Auswahl verwenden
+                    Google Picker probieren
                   </button>
                 </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={pickFromDrive}
+                  disabled={pickingMedia}
+                  className="w-full text-xs bg-stone-100 text-stone-900 px-3 py-2 rounded-md font-medium hover:bg-white transition-colors disabled:opacity-50"
+                >
+                  {pickingMedia ? 'Lädt …' : 'Fotos/Videos durchsuchen …'}
+                </button>
               )}
-              {pickerError && !useClassicPicker && <p className="text-xs text-red-400">{pickerError}</p>}
-              {useClassicPicker && (
-                <p className="text-xs text-stone-500">
-                  Google Picker nicht verfügbar ({pickerError || 'GOOGLE_API_KEY fehlt'}) — einfache Auswahl wird verwendet.
+              {pickerError && (
+                <p className="text-xs text-red-400">
+                  Google Picker: {pickerError} — einfache Auswahl wird stattdessen verwendet.
                 </p>
               )}
             </div>
@@ -270,24 +272,17 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
               className="modal-input"
             />
             <input
-              value={previewUrl}
-              onChange={(e) => setPreviewUrl(e.target.value)}
-              placeholder={mediaType === 'video' ? 'Vorschaubild / Poster URL' : 'Vorschau-Bild URL'}
-              required
-              className="modal-input"
-            />
-            <input
-              value={originalUrl}
-              onChange={(e) => setOriginalUrl(e.target.value)}
-              placeholder={mediaType === 'video' ? 'Original-Bild URL (für Download)' : 'Original-Bild URL (für Download)'}
+              value={mediaUrl}
+              onChange={(e) => setMediaUrl(e.target.value)}
+              placeholder={mediaType === 'video' ? 'Video-URL' : 'Bild-URL'}
               required
               className="modal-input"
             />
             {mediaType === 'video' && (
               <input
-                value={videoUrl}
-                onChange={(e) => setVideoUrl(e.target.value)}
-                placeholder="Video URL (für Abspielen) — leer = wie Original"
+                value={posterUrl}
+                onChange={(e) => setPosterUrl(e.target.value)}
+                placeholder="Vorschaubild/Poster-URL (optional)"
                 className="modal-input"
               />
             )}
