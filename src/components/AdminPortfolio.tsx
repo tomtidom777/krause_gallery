@@ -3,6 +3,7 @@ import { portfolioApi, adminPortfolioApi, driveApi } from '@/lib/api';
 import type { PortfolioImage, PortfolioSettings } from '@/lib/api';
 import { Plus, Trash2, ArrowUp, ArrowDown, Save, Video, Image, HardDrive } from 'lucide-react';
 import { openMediaPicker } from '@/lib/googleDrivePicker';
+import { DriveFolderPicker } from '@/components/DriveFolderPicker';
 
 export function AdminPortfolio() {
   const [settings, setSettings] = useState<PortfolioSettings | null>(null);
@@ -19,6 +20,7 @@ export function AdminPortfolio() {
   const [mediaType, setMediaType] = useState<'photo' | 'video'>('photo');
   const [pickingMedia, setPickingMedia] = useState(false);
   const [pickerError, setPickerError] = useState('');
+  const [useClassicPicker, setUseClassicPicker] = useState(false);
 
   useEffect(() => {
     portfolioApi.get().then(({ settings, images }) => {
@@ -97,8 +99,20 @@ export function AdminPortfolio() {
       if (picked.length > 0) refreshImages();
     } catch (err) {
       setPickerError(err instanceof Error ? err.message : 'Auswahl fehlgeschlagen.');
+      setUseClassicPicker(true);
     }
     setPickingMedia(false);
+  };
+
+  const addFromClassicPicker = async (previewProxy: string, fileName: string, isVideo: boolean) => {
+    await adminPortfolioApi.addImage({
+      title: fileName.replace(/\.[^/.]+$/, ''),
+      description: '',
+      image_url: previewProxy,
+      video_url: isVideo ? previewProxy.replace('size=thumbnail', 'size=full') : null,
+      media_type: isVideo ? 'video' : 'photo',
+    });
+    refreshImages();
   };
 
   if (loading) return <p className="text-stone-500 text-sm">Lade …</p>;
@@ -140,11 +154,13 @@ export function AdminPortfolio() {
 
       {/* Drive picker — browse Drive natively and add one or more images/videos at once */}
       <div className="bg-white/[0.02] border border-white/10 rounded-xl p-6 space-y-3">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2 text-sm text-stone-200">
-            <HardDrive className="w-4 h-4 text-stone-400" />
-            <span>Aus Google Drive hinzufügen</span>
-          </div>
+        <div className="flex items-center gap-2 text-sm text-stone-200">
+          <HardDrive className="w-4 h-4 text-stone-400" />
+          <span>Aus Google Drive hinzufügen</span>
+        </div>
+        {useClassicPicker ? (
+          <DriveFolderPicker onPick={addFromClassicPicker} label="Bild oder Video aus Drive" />
+        ) : (
           <button
             type="button"
             onClick={pickFromDrive}
@@ -153,8 +169,13 @@ export function AdminPortfolio() {
           >
             {pickingMedia ? 'Lädt …' : 'Bilder/Videos durchsuchen …'}
           </button>
-        </div>
-        {pickerError && <p className="text-xs text-red-400">{pickerError}</p>}
+        )}
+        {pickerError && !useClassicPicker && <p className="text-xs text-red-400">{pickerError}</p>}
+        {useClassicPicker && (
+          <p className="text-xs text-stone-500">
+            Google Picker nicht verfügbar ({pickerError || 'GOOGLE_API_KEY fehlt'}) — einfache Auswahl wird verwendet.
+          </p>
+        )}
       </div>
 
       {/* Add image */}

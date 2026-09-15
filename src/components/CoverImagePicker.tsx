@@ -3,6 +3,7 @@ import { uploadsApi, driveApi } from '@/lib/api';
 import { Link2, Upload, HardDrive, X } from 'lucide-react';
 import { CoverBanner } from '@/components/CoverBanner';
 import { openMediaPicker } from '@/lib/googleDrivePicker';
+import { DriveFolderPicker } from '@/components/DriveFolderPicker';
 
 type Tab = 'url' | 'upload' | 'drive';
 
@@ -24,6 +25,7 @@ export function CoverImagePicker({
   const [uploadError, setUploadError] = useState('');
   const [pickingDrive, setPickingDrive] = useState(false);
   const [driveError, setDriveError] = useState('');
+  const [useClassicPicker, setUseClassicPicker] = useState(false);
 
   const handleUpload = async (file: File | undefined) => {
     if (!file) return;
@@ -46,6 +48,7 @@ export function CoverImagePicker({
       if (file) onChange(driveApi.imageUrl(file.id, 'full'));
     } catch (err) {
       setDriveError(err instanceof Error ? err.message : 'Auswahl fehlgeschlagen.');
+      setUseClassicPicker(true);
     }
     setPickingDrive(false);
   };
@@ -105,15 +108,30 @@ export function CoverImagePicker({
 
       {tab === 'drive' && (
         <div className="space-y-2">
-          <button
-            type="button"
-            onClick={pickFromDrive}
-            disabled={pickingDrive}
-            className="text-xs bg-stone-100 text-stone-900 px-3 py-2 rounded-md font-medium hover:bg-white transition-colors disabled:opacity-50"
-          >
-            {pickingDrive ? 'Öffnet …' : 'Titelbild aus Drive wählen …'}
-          </button>
-          {driveError && <p className="text-xs text-red-400">{driveError}</p>}
+          {useClassicPicker ? (
+            <DriveFolderPicker
+              label="Titelbild aus Drive wählen"
+              mediaFilter="image"
+              size="full"
+              buttonLabel="Als Titelbild verwenden"
+              onPick={(url) => onChange(url)}
+            />
+          ) : (
+            <button
+              type="button"
+              onClick={pickFromDrive}
+              disabled={pickingDrive}
+              className="text-xs bg-stone-100 text-stone-900 px-3 py-2 rounded-md font-medium hover:bg-white transition-colors disabled:opacity-50"
+            >
+              {pickingDrive ? 'Öffnet …' : 'Titelbild aus Drive wählen …'}
+            </button>
+          )}
+          {driveError && !useClassicPicker && <p className="text-xs text-red-400">{driveError}</p>}
+          {useClassicPicker && (
+            <p className="text-xs text-stone-500">
+              Google Picker nicht verfügbar ({driveError || 'GOOGLE_API_KEY fehlt'}) — einfache Auswahl wird verwendet.
+            </p>
+          )}
         </div>
       )}
     </div>

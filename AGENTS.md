@@ -119,6 +119,13 @@ Every Drive `files.list` call requests `supportsAllDrives`/
 Shared Drive works the same as content in the connected account's own My
 Drive.
 
+If the native Picker fails to open (missing/invalid `GOOGLE_API_KEY`, or
+the Picker API not enabled for the Cloud project), every picker button
+automatically falls back to a classic dropdown-based folder/file list
+(`DriveFolderPicker.tsx`) that only needs the OAuth connection — Drive
+import still works without `GOOGLE_API_KEY` at all, just with a plainer
+UI and no arbitrary-depth folder browsing.
+
 ## Notes
 - The app uses hash-based routing (`#admin`, `#portfolio`, `#galleries`, `#about`).
 - Backend routes live in `server/routes/`; the frontend talks to them through

@@ -3,6 +3,7 @@ import { adminGalleriesApi, driveApi } from '@/lib/api';
 import type { Gallery, GalleryPhoto } from '@/lib/api';
 import { X, Plus, Trash2, ArrowUp, ArrowDown, HardDrive, Upload, Video, Image } from 'lucide-react';
 import { openMediaPicker } from '@/lib/googleDrivePicker';
+import { DriveFolderPicker } from '@/components/DriveFolderPicker';
 
 export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: () => void }) {
   const [photos, setPhotos] = useState<GalleryPhoto[]>([]);
@@ -17,6 +18,7 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
   const [syncResult, setSyncResult] = useState('');
   const [pickingMedia, setPickingMedia] = useState(false);
   const [pickerError, setPickerError] = useState('');
+  const [useClassicPicker, setUseClassicPicker] = useState(false);
   const [uploadingMedia, setUploadingMedia] = useState(false);
   const [uploadError, setUploadError] = useState('');
 
@@ -105,9 +107,24 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
       }
       if (picked.length > 0) fetchPhotos();
     } catch (err) {
+      // Picker unavailable (e.g. GOOGLE_API_KEY missing/invalid) — fall
+      // back to the classic dropdown-based picker instead of erroring out.
       setPickerError(err instanceof Error ? err.message : 'Auswahl fehlgeschlagen.');
+      setUseClassicPicker(true);
     }
     setPickingMedia(false);
+  };
+
+  const addFromClassicPicker = async (previewProxy: string, fileName: string, isVideo: boolean) => {
+    const originalUrl = previewProxy.replace('size=thumbnail', 'size=full');
+    await adminGalleriesApi.addPhoto(gallery.id, {
+      title: fileName.replace(/\.[^/.]+$/, ''),
+      preview_url: previewProxy,
+      original_url: originalUrl,
+      video_url: isVideo ? originalUrl : null,
+      media_type: isVideo ? 'video' : 'photo',
+    });
+    fetchPhotos();
   };
 
   const uploadLocalFiles = async (files: FileList | null) => {
@@ -168,15 +185,24 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
                 <HardDrive className="w-4 h-4 text-stone-400" />
                 <span>Aus Google Drive</span>
               </div>
-              <button
-                type="button"
-                onClick={pickFromDrive}
-                disabled={pickingMedia}
-                className="w-full text-xs bg-stone-100 text-stone-900 px-3 py-2 rounded-md font-medium hover:bg-white transition-colors disabled:opacity-50"
-              >
-                {pickingMedia ? 'Lädt …' : 'Fotos/Videos durchsuchen …'}
-              </button>
-              {pickerError && <p className="text-xs text-red-400">{pickerError}</p>}
+              {useClassicPicker ? (
+                <DriveFolderPicker onPick={addFromClassicPicker} label="Foto oder Video aus Drive" />
+              ) : (
+                <button
+                  type="button"
+                  onClick={pickFromDrive}
+                  disabled={pickingMedia}
+                  className="w-full text-xs bg-stone-100 text-stone-900 px-3 py-2 rounded-md font-medium hover:bg-white transition-colors disabled:opacity-50"
+                >
+                  {pickingMedia ? 'Lädt …' : 'Fotos/Videos durchsuchen …'}
+                </button>
+              )}
+              {pickerError && !useClassicPicker && <p className="text-xs text-red-400">{pickerError}</p>}
+              {useClassicPicker && (
+                <p className="text-xs text-stone-500">
+                  Google Picker nicht verfügbar ({pickerError || 'GOOGLE_API_KEY fehlt'}) — einfache Auswahl wird verwendet.
+                </p>
+              )}
             </div>
 
             <div className="bg-white/[0.02] border border-white/10 rounded-lg p-4 space-y-3">
