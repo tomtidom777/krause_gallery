@@ -25,7 +25,9 @@ export function CoverImagePicker({
   const [uploadError, setUploadError] = useState('');
   const [pickingDrive, setPickingDrive] = useState(false);
   const [driveError, setDriveError] = useState('');
-  const [useClassicPicker, setUseClassicPicker] = useState(false);
+  // The classic dropdown-based picker is the default (only needs the OAuth
+  // connection, no separate API key) — the native Google Picker is opt-in.
+  const [useClassicPicker, setUseClassicPicker] = useState(true);
 
   const handleUpload = async (file: File | undefined) => {
     if (!file) return;
@@ -109,36 +111,35 @@ export function CoverImagePicker({
       {tab === 'drive' && (
         <div className="space-y-2">
           {useClassicPicker ? (
-            <DriveFolderPicker
-              label="Titelbild aus Drive wählen"
-              mediaFilter="image"
-              size="full"
-              buttonLabel="Als Titelbild verwenden"
-              onPick={(url) => onChange(url)}
-            />
-          ) : (
-            <div className="flex items-center gap-3">
+            <>
+              <DriveFolderPicker
+                label="Titelbild aus Drive wählen"
+                mediaFilter="image"
+                size="full"
+                buttonLabel="Als Titelbild verwenden"
+                onPick={(url) => onChange(url)}
+              />
               <button
                 type="button"
-                onClick={pickFromDrive}
-                disabled={pickingDrive}
-                className="text-xs bg-stone-100 text-stone-900 px-3 py-2 rounded-md font-medium hover:bg-white transition-colors disabled:opacity-50"
-              >
-                {pickingDrive ? 'Öffnet …' : 'Titelbild aus Drive wählen …'}
-              </button>
-              <button
-                type="button"
-                onClick={() => setUseClassicPicker(true)}
+                onClick={() => setUseClassicPicker(false)}
                 className="text-xs text-stone-500 hover:text-stone-300 underline transition-colors"
               >
-                Popup-Probleme? Einfache Auswahl verwenden
+                Google Picker probieren
               </button>
-            </div>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={pickFromDrive}
+              disabled={pickingDrive}
+              className="text-xs bg-stone-100 text-stone-900 px-3 py-2 rounded-md font-medium hover:bg-white transition-colors disabled:opacity-50"
+            >
+              {pickingDrive ? 'Öffnet …' : 'Titelbild aus Drive wählen …'}
+            </button>
           )}
-          {driveError && !useClassicPicker && <p className="text-xs text-red-400">{driveError}</p>}
-          {useClassicPicker && (
-            <p className="text-xs text-stone-500">
-              Google Picker nicht verfügbar ({driveError || 'GOOGLE_API_KEY fehlt'}) — einfache Auswahl wird verwendet.
+          {driveError && (
+            <p className="text-xs text-red-400">
+              Google Picker: {driveError} — einfache Auswahl wird stattdessen verwendet.
             </p>
           )}
         </div>

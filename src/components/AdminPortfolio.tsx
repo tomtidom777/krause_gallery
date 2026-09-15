@@ -20,7 +20,9 @@ export function AdminPortfolio() {
   const [mediaType, setMediaType] = useState<'photo' | 'video'>('photo');
   const [pickingMedia, setPickingMedia] = useState(false);
   const [pickerError, setPickerError] = useState('');
-  const [useClassicPicker, setUseClassicPicker] = useState(false);
+  // The classic dropdown-based picker is the default (only needs the OAuth
+  // connection, no separate API key) — the native Google Picker is opt-in.
+  const [useClassicPicker, setUseClassicPicker] = useState(true);
   const [uploadingMedia, setUploadingMedia] = useState(false);
   const [uploadError, setUploadError] = useState('');
 
@@ -183,30 +185,29 @@ export function AdminPortfolio() {
             <span>Aus Google Drive</span>
           </div>
           {useClassicPicker ? (
-            <DriveFolderPicker onPick={addFromClassicPicker} label="Bild oder Video aus Drive" />
-          ) : (
             <>
+              <DriveFolderPicker onPick={addFromClassicPicker} label="Bild oder Video aus Drive" />
               <button
                 type="button"
-                onClick={pickFromDrive}
-                disabled={pickingMedia}
-                className="w-full text-xs bg-stone-100 text-stone-900 px-3 py-2 rounded-md font-medium hover:bg-white transition-colors disabled:opacity-50"
-              >
-                {pickingMedia ? 'Lädt …' : 'Bilder/Videos durchsuchen …'}
-              </button>
-              <button
-                type="button"
-                onClick={() => setUseClassicPicker(true)}
+                onClick={() => setUseClassicPicker(false)}
                 className="text-xs text-stone-500 hover:text-stone-300 underline transition-colors"
               >
-                Popup-Probleme? Einfache Auswahl verwenden
+                Google Picker probieren
               </button>
             </>
+          ) : (
+            <button
+              type="button"
+              onClick={pickFromDrive}
+              disabled={pickingMedia}
+              className="w-full text-xs bg-stone-100 text-stone-900 px-3 py-2 rounded-md font-medium hover:bg-white transition-colors disabled:opacity-50"
+            >
+              {pickingMedia ? 'Lädt …' : 'Bilder/Videos durchsuchen …'}
+            </button>
           )}
-          {pickerError && !useClassicPicker && <p className="text-xs text-red-400">{pickerError}</p>}
-          {useClassicPicker && (
-            <p className="text-xs text-stone-500">
-              Google Picker nicht verfügbar ({pickerError || 'GOOGLE_API_KEY fehlt'}) — einfache Auswahl wird verwendet.
+          {pickerError && (
+            <p className="text-xs text-red-400">
+              Google Picker: {pickerError} — einfache Auswahl wird stattdessen verwendet.
             </p>
           )}
         </div>

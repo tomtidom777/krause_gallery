@@ -34,10 +34,12 @@ export function AdminGalleryModal({
   const [syncing, setSyncing] = useState(false);
   const [syncResult, setSyncResult] = useState('');
 
-  // Fallback for when the native Google Picker isn't set up (no/invalid
-  // GOOGLE_API_KEY): drop back to the classic dropdown-based folder list,
-  // which only needs the OAuth connection, not a separate API key.
-  const [useClassicFolders, setUseClassicFolders] = useState(false);
+  // The classic dropdown-based folder list is the default (only needs the
+  // OAuth connection, no separate API key) — the native Google Picker is
+  // opt-in, since its own "invalid API key" error shows inside Google's
+  // widget itself and can block the page underneath, with no way for us
+  // to detect or recover from it.
+  const [useClassicFolders, setUseClassicFolders] = useState(true);
   const [folders, setFolders] = useState<DriveFolder[]>([]);
   const [loadingFolders, setLoadingFolders] = useState(false);
 
@@ -154,7 +156,7 @@ export function AdminGalleryModal({
 
             {useClassicFolders ? (
               <>
-                <div className="flex items-center justify-end">
+                <div className="flex items-center justify-between">
                   <button
                     type="button"
                     onClick={loadFolders}
@@ -162,6 +164,13 @@ export function AdminGalleryModal({
                     className="text-xs text-stone-400 hover:text-stone-200 flex items-center gap-1 transition-colors disabled:opacity-50"
                   >
                     <RefreshCw className={`w-3.5 h-3.5 ${loadingFolders ? 'animate-spin' : ''}`} /> Ordner laden
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setUseClassicFolders(false)}
+                    className="text-xs text-stone-500 hover:text-stone-300 underline transition-colors"
+                  >
+                    Google Picker probieren
                   </button>
                 </div>
                 {folders.length > 0 ? (
@@ -218,10 +227,9 @@ export function AdminGalleryModal({
                 </button>
               </div>
             )}
-            {pickerError && !useClassicFolders && <p className="text-xs text-red-400">{pickerError}</p>}
-            {useClassicFolders && (
-              <p className="text-xs text-stone-500">
-                Google Picker nicht verfügbar ({pickerError || 'GOOGLE_API_KEY fehlt'}) — einfache Ordnerliste wird verwendet.
+            {pickerError && (
+              <p className="text-xs text-red-400">
+                Google Picker: {pickerError} — einfache Ordnerliste wird stattdessen verwendet.
               </p>
             )}
 
