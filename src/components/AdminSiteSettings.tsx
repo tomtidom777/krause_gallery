@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { siteSettingsApi } from '@/lib/api';
 import type { SiteSettings } from '@/lib/api';
-import { Save } from 'lucide-react';
+import { Save, ExternalLink } from 'lucide-react';
 
 export function AdminSiteSettings() {
   const [settings, setSettings] = useState<SiteSettings | null>(null);
@@ -27,6 +27,7 @@ export function AdminSiteSettings() {
       about_instagram: settings.about_instagram,
       about_email: settings.about_email,
       about_phone: settings.about_phone,
+      permalink_base_url: settings.permalink_base_url,
     });
     setSaving(false);
     setSavedAt(true);
@@ -44,6 +45,7 @@ export function AdminSiteSettings() {
     about_instagram: '',
     about_email: '',
     about_phone: '',
+    permalink_base_url: '',
     updated_at: '',
   };
 
@@ -123,6 +125,35 @@ export function AdminSiteSettings() {
             value={s.about_phone}
             onChange={(e) => update('about_phone', e.target.value)}
             placeholder="+49..."
+            className="modal-input"
+          />
+        </div>
+      </div>
+
+      {/* Permalinks */}
+      <div className="bg-white/[0.02] border border-white/10 rounded-xl p-6 space-y-4">
+        <div className="flex items-center justify-between">
+          <h2 className="text-sm font-medium text-stone-200 tracking-wide uppercase">Permalinks (Galerie-Links)</h2>
+          <a
+            href="/docs/permalink-setup.html"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-xs text-stone-400 hover:text-stone-200 flex items-center gap-1 transition-colors"
+          >
+            <ExternalLink className="w-3.5 h-3.5" /> Einrichtungsanleitung
+          </a>
+        </div>
+        <p className="text-xs text-stone-500 leading-relaxed">
+          Optional: Adresse eines Cloudflare-Worker-Permalinks (siehe Anleitung), der Galerie-Links auch nach
+          einem Hoster- oder Domainwechsel weiterhin funktionieren lässt. Leer lassen, um Links wie bisher mit
+          der aktuellen Adresse dieser Seite zu erstellen.
+        </p>
+        <div>
+          <label className="text-xs text-stone-400 tracking-wide uppercase block mb-1.5">Permalink-Basis-URL</label>
+          <input
+            value={s.permalink_base_url}
+            onChange={(e) => update('permalink_base_url', e.target.value)}
+            placeholder="https://krause-gallery-permalink.dein-name.workers.dev"
             className="modal-input"
           />
         </div>

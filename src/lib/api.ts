@@ -105,6 +105,7 @@ export type SiteSettings = {
   about_instagram: string;
   about_email: string;
   about_phone: string;
+  permalink_base_url: string;
   updated_at: string;
 };
 

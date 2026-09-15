@@ -30,6 +30,7 @@ function ensureColumn(table, column, definition) {
 }
 
 ensureColumn('galleries', 'unlisted', "INTEGER NOT NULL DEFAULT 0");
+ensureColumn('site_settings', 'permalink_base_url', "TEXT NOT NULL DEFAULT ''");
 
 // Seed the singleton settings rows so the app has sane defaults on first run.
 // (No demo galleries/photos are seeded — a fresh deployment starts empty.)

@@ -70,6 +70,7 @@ export function mapSiteSettings(row) {
     about_instagram: row.about_instagram,
     about_email: row.about_email,
     about_phone: row.about_phone,
+    permalink_base_url: row.permalink_base_url ?? '',
     updated_at: row.updated_at,
   };
 }

@@ -62,6 +62,7 @@ CREATE TABLE IF NOT EXISTS site_settings (
   about_instagram TEXT NOT NULL DEFAULT '',
   about_email TEXT NOT NULL DEFAULT '',
   about_phone TEXT NOT NULL DEFAULT '',
+  permalink_base_url TEXT NOT NULL DEFAULT '',
   updated_at TEXT NOT NULL
 );
 

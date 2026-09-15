@@ -1,0 +1,17 @@
+# Cloudflare Workers config for CLI-based deploys (`npx wrangler deploy`
+# from inside this cloudflare-permalink/ directory). Not needed if you set
+# the Worker up entirely through the Cloudflare dashboard instead — see
+# public/docs/permalink-setup.html for that (simpler, no CLI/Node needed).
+#
+# name: becomes part of your permalink's fixed address:
+#   https://<name>.<your-cloudflare-subdomain>.workers.dev
+
+name = "krause-gallery-permalink"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+
+# Default value — change this any time in the Cloudflare dashboard
+# (Settings -> Variables) without needing to redeploy via CLI, or edit it
+# here and run `npx wrangler deploy` again.
+[vars]
+CURRENT_BASE_URL = "https://change-me.example.com"

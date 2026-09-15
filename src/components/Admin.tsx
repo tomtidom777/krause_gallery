@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { authApi, adminGalleriesApi, driveApi } from '@/lib/api';
+import { authApi, adminGalleriesApi, driveApi, siteSettingsApi } from '@/lib/api';
 import type { Gallery } from '@/lib/api';
 import { formatDate } from '@/lib/format';
 import { AdminLogin } from '@/components/AdminLogin';
@@ -32,6 +32,7 @@ export function Admin({
   const [managingPhotos, setManagingPhotos] = useState<Gallery | null>(null);
   const [driveConnected, setDriveConnected] = useState(false);
   const [driveChecking, setDriveChecking] = useState(false);
+  const [permalinkBaseUrl, setPermalinkBaseUrl] = useState('');
 
   const fetchGalleries = async () => {
     setLoading(true);
@@ -48,6 +49,10 @@ export function Admin({
     if (!authenticated) return;
     fetchGalleries();
     checkDriveStatus();
+    siteSettingsApi
+      .get()
+      .then((s) => setPermalinkBaseUrl(s?.permalink_base_url ?? ''))
+      .catch(() => setPermalinkBaseUrl(''));
   }, [authenticated]);
 
   const checkDriveStatus = async () => {
@@ -176,6 +181,7 @@ export function Admin({
                   <GalleryRow
                     key={g.id}
                     gallery={g}
+                    permalinkBaseUrl={permalinkBaseUrl}
                     onEdit={() => setEditingGallery(g)}
                     onPhotos={() => setManagingPhotos(g)}
                     onTogglePublished={() => togglePublished(g)}
@@ -286,6 +292,7 @@ function TabButton({
 
 function GalleryRow({
   gallery,
+  permalinkBaseUrl,
   onEdit,
   onPhotos,
   onTogglePublished,
@@ -294,6 +301,7 @@ function GalleryRow({
   onDeleteLink,
 }: {
   gallery: Gallery;
+  permalinkBaseUrl: string;
   onEdit: () => void;
   onPhotos: () => void;
   onTogglePublished: () => void;
@@ -304,8 +312,14 @@ function GalleryRow({
   const [copied, setCopied] = useState(false);
   const [showLink, setShowLink] = useState(false);
 
+  // Prefer the stable Cloudflare Worker permalink (survives hosting/domain
+  // changes, see public/docs/permalink-setup.html) when one is configured;
+  // otherwise fall back to a link on whatever domain this admin page is
+  // currently open on.
   const shareUrl = gallery.share_token
-    ? `${window.location.origin}${window.location.pathname}#gallery/${gallery.share_token}`
+    ? permalinkBaseUrl
+      ? `${permalinkBaseUrl.replace(/\/+$/, '')}/g/${gallery.share_token}`
+      : `${window.location.origin}${window.location.pathname}#gallery/${gallery.share_token}`
     : '';
 
   const copyLink = () => {
