@@ -70,6 +70,17 @@ under `data/uploads/` and served publicly at `/uploads/<file>`
 (`server/routes/uploads.js`). Back up the whole `data/` directory (not just
 `gallery.db`) to back up the whole site.
 
+Gallery photos/videos uploaded from the admin's PC (parallel to, and mixed
+freely with, Google Drive-sourced media in the same gallery) live under a
+separate root — `MEDIA_DIR` (default `data/media`) — one subfolder per
+gallery, created on first upload and named from whatever of the gallery's
+name/venue/date is set plus a UUID (e.g. `KJAZZO+Theaterstübchen+2026-09-06+<uuid>`,
+or just `KJAZZO+2026-09-06+<uuid>` without a venue). Served publicly at
+`/media/<folder>/<file>`; deleting a photo or a whole gallery cleans up the
+corresponding file(s)/folder (`server/lib/media.js`). In Docker, point
+`MEDIA_HOST_DIR` (docker-compose.yml) at whatever host path/disk should
+hold the originals — kept separate from `data/` since it can grow large.
+
 ## Gallery visibility
 Each gallery has two independent flags:
 - `published` — is it live at all? A draft (`published: false`) is never

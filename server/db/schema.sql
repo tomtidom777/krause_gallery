@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS galleries (
   published INTEGER NOT NULL DEFAULT 0,
   unlisted INTEGER NOT NULL DEFAULT 0,
   drive_folder_id TEXT,
+  media_folder TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );

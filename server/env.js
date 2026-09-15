@@ -15,6 +15,17 @@ fs.mkdirSync(dataDir, { recursive: true });
 const uploadsDir = path.join(dataDir, 'uploads');
 fs.mkdirSync(uploadsDir, { recursive: true });
 
+// Root folder for original gallery photos/videos uploaded from the admin's
+// PC (server/routes/galleries.js media-upload endpoint) — kept separate
+// from dataDir (small: just the DB + cover images) so it can point at a
+// different, larger disk. In Docker, mount this at a host path of your
+// choice via the MEDIA_HOST_DIR variable (docker-compose.yml); outside
+// Docker it defaults to data/media with no extra setup.
+const mediaDir = process.env.MEDIA_DIR
+  ? path.resolve(process.env.MEDIA_DIR)
+  : path.join(dataDir, 'media');
+fs.mkdirSync(mediaDir, { recursive: true });
+
 const dbPath = process.env.DB_PATH
   ? path.resolve(process.env.DB_PATH)
   : path.join(dataDir, 'gallery.db');
@@ -52,6 +63,7 @@ export const env = {
   nodeEnv: process.env.NODE_ENV || 'development',
   dataDir,
   uploadsDir,
+  mediaDir,
   dbPath,
   adminUsername: ADMIN_USERNAME,
   adminPassword: ADMIN_PASSWORD,

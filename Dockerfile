@@ -31,7 +31,7 @@ COPY --from=build /app/dist ./dist
 
 ENV PORT=3000
 EXPOSE 3000
-VOLUME ["/app/data"]
+VOLUME ["/app/data", "/app/media"]
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
   CMD node -e "fetch('http://localhost:'+(process.env.PORT||3000)+'/api/site-settings').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"

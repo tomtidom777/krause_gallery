@@ -55,6 +55,7 @@ export type Gallery = {
   published: boolean;
   unlisted: boolean;
   drive_folder_id: string | null;
+  media_folder: string | null;
   created_at: string;
   updated_at: string;
   protected: boolean;
@@ -149,6 +150,20 @@ export const adminGalleriesApi = {
     get<{ total: number; inserted: number; skipped: number }>(
       `/admin/drive/sync?folder_id=${encodeURIComponent(folderId)}&gallery_id=${encodeURIComponent(id)}`,
     ),
+  uploadMedia: async (id: string, files: File[]): Promise<{ inserted: number; photos: GalleryPhoto[] }> => {
+    const formData = new FormData();
+    files.forEach((file) => formData.append('files', file));
+    const res = await fetch(`${API_BASE}/admin/galleries/${id}/media-upload`, {
+      method: 'POST',
+      credentials: 'include',
+      body: formData,
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      throw new ApiError(res.status, data?.error ?? `Upload fehlgeschlagen (${res.status})`, data?.error);
+    }
+    return data as { inserted: number; photos: GalleryPhoto[] };
+  },
 };
 
 // ---------------------------------------------------------------------------
