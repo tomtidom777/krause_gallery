@@ -49,6 +49,6 @@ db.prepare(
 
 db.prepare(
   `INSERT INTO site_settings (id, hero_title, hero_subtitle, about_title, about_subtitle, about_instagram, about_email, about_phone, updated_at)
-   VALUES (1, 'Galerien', 'Alle veröffentlichten Aufträge — zum Ansehen und Herunterladen.', 'Kontakt', 'Fragen, Buchungen oder Anfragen — melde dich jederzeit.', 'https://instagram.com/krause.produkctions', 'tom.krause.email@gmx.de', '+4917630151913', ?)
+   VALUES (1, 'Galerien', 'Alle veröffentlichten Aufträge — zum Ansehen und Herunterladen.', 'Kontakt', 'Fragen, Buchungen oder Anfragen — melde dich jederzeit.', 'https://instagram.com/krause.productions', 'tom.krause.email@gmx.de', '+4917630151913', ?)
    ON CONFLICT (id) DO NOTHING`,
 ).run(now);
