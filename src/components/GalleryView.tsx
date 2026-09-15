@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, Lock, X, ChevronLeft, ChevronRight, Heart, Download, Check, Video } from 'lucide-react';
+import { ArrowLeft, Lock, X, ChevronLeft, ChevronRight, Heart, Download, Check, Video, Loader2 } from 'lucide-react';
 import { galleriesApi } from '@/lib/api';
 import type { Gallery, GalleryPhoto } from '@/lib/api';
 import { formatDate } from '@/lib/format';
 import { toggleFavorite, isFavorite, type FavoriteEntry } from '@/lib/favorites';
+import { downloadPhotosAsZip } from '@/lib/zipDownload';
 
 export function GalleryView({ gallery, onBack }: { gallery: Gallery; onBack: () => void }) {
   const isProtected = gallery.protected;
@@ -15,6 +16,9 @@ export function GalleryView({ gallery, onBack }: { gallery: Gallery; onBack: () 
   const [loadingPhotos, setLoadingPhotos] = useState(true);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [zipping, setZipping] = useState<'all' | 'selection' | null>(null);
+  const [zipProgress, setZipProgress] = useState({ done: 0, total: 0 });
+  const [zipNote, setZipNote] = useState('');
 
   const checkPassword = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -39,6 +43,24 @@ export function GalleryView({ gallery, onBack }: { gallery: Gallery; onBack: () 
       .catch(() => setPhotos([]))
       .finally(() => setLoadingPhotos(false));
   }, [gallery.id, isProtected, unlocked]);
+
+  const runZipDownload = async (which: 'all' | 'selection', items: GalleryPhoto[]) => {
+    if (items.length === 0 || zipping) return;
+    setZipping(which);
+    setZipNote('');
+    setZipProgress({ done: 0, total: items.length });
+    try {
+      const { skipped } = await downloadPhotosAsZip(items, gallery.name || 'galerie', (done, total) =>
+        setZipProgress({ done, total })
+      );
+      if (skipped > 0) {
+        setZipNote(`${skipped} Datei(en) konnten nicht heruntergeladen werden und wurden ausgelassen.`);
+      }
+    } catch {
+      setZipNote('ZIP-Download ist fehlgeschlagen.');
+    }
+    setZipping(null);
+  };
 
   if (isProtected && !unlocked) {
     return (
@@ -118,19 +140,45 @@ export function GalleryView({ gallery, onBack }: { gallery: Gallery; onBack: () 
       ) : (
         <>
           {/* Selection toolbar */}
-          <div className="flex items-center justify-between mb-6 text-sm text-stone-400">
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-6 text-sm text-stone-400">
             <span>
               {selected.size > 0 ? `${selected.size} ausgewählt` : `${photos.length} Fotos`}
             </span>
-            {selected.size > 0 && (
+            <div className="flex items-center gap-4">
+              {selected.size > 0 && (
+                <button
+                  onClick={() => runZipDownload('selection', photos.filter((p) => selected.has(p.id)))}
+                  disabled={zipping !== null}
+                  className="flex items-center gap-2 text-stone-200 hover:text-white transition-colors disabled:opacity-50"
+                >
+                  {zipping === 'selection' ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Download className="w-4 h-4" />
+                  )}
+                  Auswahl herunterladen
+                </button>
+              )}
               <button
-                onClick={() => downloadSelected(photos, selected)}
-                className="flex items-center gap-2 text-stone-200 hover:text-white transition-colors"
+                onClick={() => runZipDownload('all', photos)}
+                disabled={zipping !== null}
+                className="flex items-center gap-2 text-stone-200 hover:text-white transition-colors disabled:opacity-50"
               >
-                <Download className="w-4 h-4" /> Als ZIP
+                {zipping === 'all' ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Download className="w-4 h-4" />
+                )}
+                Alle herunterladen
               </button>
-            )}
+            </div>
           </div>
+          {zipping && (
+            <p className="text-xs text-stone-500 mb-4">
+              Lädt {zipProgress.done}/{zipProgress.total} …
+            </p>
+          )}
+          {zipNote && <p className="text-xs text-amber-400 mb-4">{zipNote}</p>}
 
           <div className="columns-1 md:columns-2 lg:columns-3 gap-4 space-y-4">
             {photos.map((photo, idx) => {
@@ -337,17 +385,4 @@ function Lightbox({
       )}
     </div>
   );
-}
-
-async function downloadSelected(photos: GalleryPhoto[], selected: Set<string>) {
-  for (const id of selected) {
-    const photo = photos.find((p) => p.id === id);
-    if (!photo) continue;
-    const a = document.createElement('a');
-    a.href = photo.original_url;
-    a.download = photo.title || 'foto';
-    a.target = '_blank';
-    a.rel = 'noopener';
-    a.click();
-  }
 }
