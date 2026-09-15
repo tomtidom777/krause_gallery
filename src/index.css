@@ -8,6 +8,17 @@
   }
 }
 
+/* <select> dropdown popups are rendered by the browser/OS as native
+   widgets with a white background, ignoring the dark, transparent
+   background of .modal-input — but Chrome/Firefox do respect color/
+   background-color set directly on <option>, so without this the light
+   option text becomes invisible against that white popup (readable only
+   while an option is hovered/selected and gets a highlight color). */
+select.modal-input option {
+  background-color: #1c1917;
+  color: #f5f5f4;
+}
+
 html {
   scroll-behavior: smooth;
 }
