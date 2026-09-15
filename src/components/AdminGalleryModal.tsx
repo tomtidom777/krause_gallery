@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { adminGalleriesApi } from '@/lib/api';
-import type { Gallery } from '@/lib/api';
-import { X, Lock, Unlock, HardDrive, FolderOpen, EyeOff } from 'lucide-react';
+import { adminGalleriesApi, driveApi } from '@/lib/api';
+import type { Gallery, DriveFolder } from '@/lib/api';
+import { X, Lock, Unlock, HardDrive, FolderOpen, RefreshCw, EyeOff } from 'lucide-react';
 import { CoverImagePicker } from '@/components/CoverImagePicker';
 import { openFolderPicker } from '@/lib/googleDrivePicker';
 
@@ -34,6 +34,22 @@ export function AdminGalleryModal({
   const [syncing, setSyncing] = useState(false);
   const [syncResult, setSyncResult] = useState('');
 
+  // Fallback for when the native Google Picker isn't set up (no/invalid
+  // GOOGLE_API_KEY): drop back to the classic dropdown-based folder list,
+  // which only needs the OAuth connection, not a separate API key.
+  const [useClassicFolders, setUseClassicFolders] = useState(false);
+  const [folders, setFolders] = useState<DriveFolder[]>([]);
+  const [loadingFolders, setLoadingFolders] = useState(false);
+
+  const loadFolders = async () => {
+    setLoadingFolders(true);
+    try {
+      const data = await driveApi.folders();
+      setFolders(data.files ?? []);
+    } catch { /* ignore */ }
+    setLoadingFolders(false);
+  };
+
   const pickFolder = async () => {
     setPickingFolder(true);
     setPickerError('');
@@ -44,7 +60,11 @@ export function AdminGalleryModal({
         setDriveFolderName(folder.name);
       }
     } catch (err) {
+      // Picker unavailable (e.g. GOOGLE_API_KEY missing/invalid) — fall
+      // back to the classic dropdown instead of just erroring out.
       setPickerError(err instanceof Error ? err.message : 'Google Picker konnte nicht geöffnet werden.');
+      setUseClassicFolders(true);
+      loadFolders();
     }
     setPickingFolder(false);
   };
@@ -132,7 +152,35 @@ export function AdminGalleryModal({
               <span>Google-Drive-Ordner</span>
             </div>
 
-            {driveFolderId ? (
+            {useClassicFolders ? (
+              <>
+                <div className="flex items-center justify-end">
+                  <button
+                    type="button"
+                    onClick={loadFolders}
+                    disabled={loadingFolders}
+                    className="text-xs text-stone-400 hover:text-stone-200 flex items-center gap-1 transition-colors disabled:opacity-50"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${loadingFolders ? 'animate-spin' : ''}`} /> Ordner laden
+                  </button>
+                </div>
+                {folders.length > 0 ? (
+                  <select value={driveFolderId} onChange={(e) => setDriveFolderId(e.target.value)} className="modal-input">
+                    <option value="">— Kein Ordner —</option>
+                    {folders.map((f) => (
+                      <option key={f.id} value={f.id}>{f.name}</option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    value={driveFolderId}
+                    onChange={(e) => setDriveFolderId(e.target.value)}
+                    placeholder={loadingFolders ? 'Lade Ordner …' : 'Ordner-ID oder Ordner laden'}
+                    className="modal-input"
+                  />
+                )}
+              </>
+            ) : driveFolderId ? (
               <div className="flex items-center justify-between gap-3 bg-white/[0.02] border border-white/5 rounded-lg px-3 py-2">
                 <div className="min-w-0 flex items-center gap-2 text-sm text-stone-200">
                   <FolderOpen className="w-4 h-4 text-stone-400 flex-shrink-0" />
@@ -161,7 +209,12 @@ export function AdminGalleryModal({
                 <FolderOpen className="w-3.5 h-3.5" /> {pickingFolder ? 'Öffnet …' : 'Ordner durchsuchen …'}
               </button>
             )}
-            {pickerError && <p className="text-xs text-red-400">{pickerError}</p>}
+            {pickerError && !useClassicFolders && <p className="text-xs text-red-400">{pickerError}</p>}
+            {useClassicFolders && (
+              <p className="text-xs text-stone-500">
+                Google Picker nicht verfügbar ({pickerError || 'GOOGLE_API_KEY fehlt'}) — einfache Ordnerliste wird verwendet.
+              </p>
+            )}
 
             {isEdit && driveFolderId && (
               <button
