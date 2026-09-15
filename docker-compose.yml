@@ -12,8 +12,15 @@ services:
       SITE_ORIGIN: ${SITE_ORIGIN:-}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GOOGLE_API_KEY: ${GOOGLE_API_KEY:-}
+      MEDIA_DIR: /app/media
       PORT: 3000
     volumes:
       # Persists the SQLite database (and the generated session secret)
       # across container restarts/rebuilds.
       - ./data:/app/data
+      # Original gallery photos/videos uploaded from the admin's PC. Point
+      # this at whatever host path you want the originals to actually live
+      # on (a big disk, a NAS mount, ...) via MEDIA_HOST_DIR in .env;
+      # defaults to a "media" folder next to this file.
+      - ${MEDIA_HOST_DIR:-./media}:/app/media

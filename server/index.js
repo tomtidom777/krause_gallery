@@ -32,6 +32,11 @@ app.use('/api/admin', adminUploadsRouter);
 // readable, same as any other gallery cover image URL.
 app.use('/uploads', express.static(env.uploadsDir));
 
+// Locally-uploaded gallery photos/videos (server/lib/media.js) — publicly
+// readable; access relies on the same unguessable-URL model as the Drive
+// image proxy (the gallery API gates which URLs a visitor ever learns).
+app.use('/media', express.static(env.mediaDir));
+
 app.use((err, _req, res, _next) => {
   console.error(err);
   res.status(500).json({ error: 'Interner Serverfehler.' });

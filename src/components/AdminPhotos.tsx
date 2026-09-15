@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { adminGalleriesApi, driveApi } from '@/lib/api';
 import type { Gallery, GalleryPhoto } from '@/lib/api';
-import { X, Plus, Trash2, ArrowUp, ArrowDown, HardDrive, Video, Image } from 'lucide-react';
+import { X, Plus, Trash2, ArrowUp, ArrowDown, HardDrive, Upload, Video, Image } from 'lucide-react';
 import { openMediaPicker } from '@/lib/googleDrivePicker';
 
 export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: () => void }) {
@@ -17,6 +17,8 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
   const [syncResult, setSyncResult] = useState('');
   const [pickingMedia, setPickingMedia] = useState(false);
   const [pickerError, setPickerError] = useState('');
+  const [uploadingMedia, setUploadingMedia] = useState(false);
+  const [uploadError, setUploadError] = useState('');
 
   const fetchPhotos = async () => {
     setLoading(true);
@@ -108,6 +110,19 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
     setPickingMedia(false);
   };
 
+  const uploadLocalFiles = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    setUploadingMedia(true);
+    setUploadError('');
+    try {
+      await adminGalleriesApi.uploadMedia(gallery.id, Array.from(files));
+      fetchPhotos();
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : 'Upload fehlgeschlagen.');
+    }
+    setUploadingMedia(false);
+  };
+
   return (
     <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4" onClick={onClose}>
       <div
@@ -145,23 +160,46 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
             </div>
           )}
 
-          {/* Drive picker — browse Drive natively and add one or more photos/videos at once */}
-          <div className="bg-white/[0.02] border border-white/10 rounded-lg p-4 space-y-3">
-            <div className="flex items-center justify-between">
+          {/* Two parallel media sources: Drive picker and local server upload —
+              both add straight into the same photo list below. */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="bg-white/[0.02] border border-white/10 rounded-lg p-4 space-y-3">
               <div className="flex items-center gap-2 text-sm text-stone-200">
                 <HardDrive className="w-4 h-4 text-stone-400" />
-                <span>Aus Google Drive hinzufügen</span>
+                <span>Aus Google Drive</span>
               </div>
               <button
                 type="button"
                 onClick={pickFromDrive}
                 disabled={pickingMedia}
-                className="text-xs bg-stone-100 text-stone-900 px-3 py-2 rounded-md font-medium hover:bg-white transition-colors disabled:opacity-50"
+                className="w-full text-xs bg-stone-100 text-stone-900 px-3 py-2 rounded-md font-medium hover:bg-white transition-colors disabled:opacity-50"
               >
                 {pickingMedia ? 'Lädt …' : 'Fotos/Videos durchsuchen …'}
               </button>
+              {pickerError && <p className="text-xs text-red-400">{pickerError}</p>}
             </div>
-            {pickerError && <p className="text-xs text-red-400">{pickerError}</p>}
+
+            <div className="bg-white/[0.02] border border-white/10 rounded-lg p-4 space-y-3">
+              <div className="flex items-center gap-2 text-sm text-stone-200">
+                <Upload className="w-4 h-4 text-stone-400" />
+                <span>Vom PC hochladen</span>
+              </div>
+              <input
+                type="file"
+                multiple
+                accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/quicktime,video/webm"
+                disabled={uploadingMedia}
+                onChange={(e) => uploadLocalFiles(e.target.files)}
+                className="block w-full text-xs text-stone-400 file:mr-2 file:py-2 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-medium file:bg-stone-100 file:text-stone-900 hover:file:bg-white file:cursor-pointer cursor-pointer"
+              />
+              {uploadingMedia && <p className="text-xs text-stone-400">Lädt hoch …</p>}
+              {uploadError && <p className="text-xs text-red-400">{uploadError}</p>}
+              {gallery.media_folder && (
+                <p className="text-[11px] text-stone-600 truncate" title={gallery.media_folder}>
+                  Ordner: {gallery.media_folder}
+                </p>
+              )}
+            </div>
           </div>
 
           {/* Add form */}

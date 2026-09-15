@@ -28,3 +28,7 @@ deploy.env
 # SQLite database + generated session secret (server/env.js)
 /data/*
 !/data/.gitkeep
+
+# Default local media root (docker-compose.yml MEDIA_HOST_DIR, or
+# data/media outside Docker — this only matters for the ./media default)
+/media/

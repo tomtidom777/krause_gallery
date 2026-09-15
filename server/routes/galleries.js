@@ -1,9 +1,13 @@
 import express from 'express';
 import bcrypt from 'bcryptjs';
 import crypto from 'node:crypto';
+import path from 'node:path';
+import multer from 'multer';
 import { db } from '../db.js';
+import { env } from '../env.js';
 import { requireAdmin } from '../auth.js';
 import { mapGallery, mapPhoto } from '../lib/serialize.js';
+import { ensureGalleryMediaFolder, deleteMediaFileIfLocal, deleteGalleryMediaFolder } from '../lib/media.js';
 
 const GALLERY_SELECT = `
   SELECT g.*,
@@ -142,8 +146,12 @@ adminGalleriesRouter.put('/galleries/:id', (req, res) => {
 });
 
 adminGalleriesRouter.delete('/galleries/:id', (req, res) => {
+  const gallery = getGalleryRow(req.params.id);
   const result = db.prepare('DELETE FROM galleries WHERE id = ?').run(req.params.id);
   if (result.changes === 0) return res.status(404).json({ error: 'not_found' });
+  // gallery_photos rows are gone via ON DELETE CASCADE; clean up the actual
+  // uploaded files too so they don't pile up as orphans.
+  deleteGalleryMediaFolder(gallery?.media_folder);
   res.json({ ok: true });
 });
 
@@ -186,6 +194,99 @@ adminGalleriesRouter.get('/galleries/:id/photos', (req, res) => {
   const gallery = getGalleryRow(req.params.id);
   if (!gallery) return res.status(404).json({ error: 'not_found' });
   res.json(listPhotos(gallery.id));
+});
+
+// ---------------------------------------------------------------------------
+// Local media upload — an alternative/parallel source to Google Drive.
+// Files land in env.mediaDir/<gallery folder>/ and are inserted into
+// gallery_photos exactly like Drive-sourced rows (same unified photo list).
+// ---------------------------------------------------------------------------
+
+const MEDIA_MIME_EXT = {
+  'image/jpeg': '.jpg',
+  'image/png': '.png',
+  'image/webp': '.webp',
+  'image/gif': '.gif',
+  'video/mp4': '.mp4',
+  'video/quicktime': '.mov',
+  'video/webm': '.webm',
+};
+
+const mediaUpload = multer({
+  storage: multer.diskStorage({
+    // node:sqlite is synchronous, so this lookup + the folder-name
+    // assignment it triggers can happen right here without going async.
+    destination: (req, _file, cb) => {
+      const gallery = getGalleryRow(req.params.id);
+      if (!gallery) return cb(new Error('Galerie nicht gefunden.'));
+      try {
+        const folderName = ensureGalleryMediaFolder(gallery);
+        cb(null, path.join(env.mediaDir, folderName));
+      } catch (err) {
+        cb(err);
+      }
+    },
+    filename: (_req, file, cb) => {
+      const ext = MEDIA_MIME_EXT[file.mimetype] ?? path.extname(file.originalname) ?? '';
+      cb(null, `${crypto.randomUUID()}${ext}`);
+    },
+  }),
+  limits: { fileSize: 200 * 1024 * 1024 }, // 200 MB — generous for video
+  fileFilter: (_req, file, cb) => {
+    if (!MEDIA_MIME_EXT[file.mimetype]) {
+      cb(new Error(`Dateityp ${file.mimetype} wird nicht unterstützt (JPG, PNG, WEBP, GIF, MP4, MOV, WEBM).`));
+      return;
+    }
+    cb(null, true);
+  },
+});
+
+adminGalleriesRouter.post('/galleries/:id/media-upload', (req, res) => {
+  if (!getGalleryRow(req.params.id)) return res.status(404).json({ error: 'not_found' });
+
+  mediaUpload.array('files', 50)(req, res, (err) => {
+    if (err) {
+      const message =
+        err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE'
+          ? 'Datei ist zu groß (maximal 200 MB).'
+          : err.message || 'Upload fehlgeschlagen.';
+      return res.status(400).json({ error: message });
+    }
+
+    // Re-fetch: the destination callback above may have just assigned
+    // media_folder for the first time.
+    const gallery = getGalleryRow(req.params.id);
+    const files = req.files ?? [];
+    if (files.length === 0) return res.status(400).json({ error: 'Keine Dateien erhalten.' });
+
+    const maxOrderRow = db
+      .prepare('SELECT COALESCE(MAX(sort_order), 0) AS max_order FROM gallery_photos WHERE gallery_id = ?')
+      .get(gallery.id);
+    const insertStmt = db.prepare(
+      `INSERT INTO gallery_photos (id, gallery_id, title, preview_url, original_url, sort_order, media_type, video_url, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    );
+    const now = new Date().toISOString();
+    const photos = files.map((file, idx) => {
+      const isVideo = file.mimetype.startsWith('video/');
+      const url = `/media/${gallery.media_folder}/${file.filename}`;
+      const id = crypto.randomUUID();
+      insertStmt.run(
+        id,
+        gallery.id,
+        file.originalname.replace(/\.[^/.]+$/, ''),
+        url,
+        url,
+        maxOrderRow.max_order + idx + 1,
+        isVideo ? 'video' : 'photo',
+        isVideo ? url : null,
+        now,
+      );
+      return mapPhoto(db.prepare('SELECT * FROM gallery_photos WHERE id = ?').get(id));
+    });
+
+    res.status(201).json({ inserted: photos.length, photos });
+  });
 });
 
 adminGalleriesRouter.post('/galleries/:id/photos', (req, res) => {
@@ -244,10 +345,20 @@ adminGalleriesRouter.put('/galleries/:id/photos/:photoId', (req, res) => {
 });
 
 adminGalleriesRouter.delete('/galleries/:id/photos/:photoId', (req, res) => {
+  const photo = db
+    .prepare('SELECT * FROM gallery_photos WHERE id = ? AND gallery_id = ?')
+    .get(req.params.photoId, req.params.id);
   const result = db
     .prepare('DELETE FROM gallery_photos WHERE id = ? AND gallery_id = ?')
     .run(req.params.photoId, req.params.id);
   if (result.changes === 0) return res.status(404).json({ error: 'not_found' });
+  // Locally-uploaded files (preview/original often point at the same file)
+  // are cleaned up too, so removing a photo doesn't leave an orphan on disk.
+  // Drive-sourced URLs are left untouched — we don't own that file.
+  if (photo) {
+    deleteMediaFileIfLocal(photo.preview_url);
+    deleteMediaFileIfLocal(photo.original_url);
+  }
   res.json({ ok: true });
 });
 
