@@ -59,5 +59,11 @@ export const env = {
   siteOrigin: process.env.SITE_ORIGIN || '',
   googleClientId: process.env.GOOGLE_CLIENT_ID || '',
   googleClientSecret: process.env.GOOGLE_CLIENT_SECRET || '',
+  // Separate from the OAuth client id/secret — a simple API key (Google
+  // Cloud Console -> Credentials -> Create Credentials -> API key),
+  // restricted to the Picker API. Only needed for the native Google Picker
+  // popup (server/routes/drive.js's picker-config endpoint); the OAuth
+  // connect/sync flow works without it.
+  googleApiKey: process.env.GOOGLE_API_KEY || '',
   distDir: path.join(projectRoot, 'dist'),
 };

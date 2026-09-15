@@ -188,6 +188,7 @@ export const driveApi = {
   folders: () => get<{ files: DriveFolder[] }>('/admin/drive/folders'),
   files: (q: string) => get<{ files: Array<{ id: string; name: string; mimeType: string }> }>(`/admin/drive/files?q=${encodeURIComponent(q)}`),
   imageUrl: (fileId: string, size: 'thumbnail' | 'full') => `${API_BASE}/drive/image?file_id=${fileId}&size=${size}`,
+  pickerConfig: () => get<{ apiKey: string; accessToken: string }>('/admin/drive/picker-config'),
 };
 
 // ---------------------------------------------------------------------------

@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { uploadsApi } from '@/lib/api';
+import { uploadsApi, driveApi } from '@/lib/api';
 import { Link2, Upload, HardDrive, X } from 'lucide-react';
 import { CoverBanner } from '@/components/CoverBanner';
-import { DriveFolderPicker } from '@/components/DriveFolderPicker';
+import { openMediaPicker } from '@/lib/googleDrivePicker';
 
 type Tab = 'url' | 'upload' | 'drive';
 
@@ -22,6 +22,8 @@ export function CoverImagePicker({
   const [tab, setTab] = useState<Tab>('url');
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState('');
+  const [pickingDrive, setPickingDrive] = useState(false);
+  const [driveError, setDriveError] = useState('');
 
   const handleUpload = async (file: File | undefined) => {
     if (!file) return;
@@ -34,6 +36,18 @@ export function CoverImagePicker({
       setUploadError(err instanceof Error ? err.message : 'Upload fehlgeschlagen.');
     }
     setUploading(false);
+  };
+
+  const pickFromDrive = async () => {
+    setPickingDrive(true);
+    setDriveError('');
+    try {
+      const [file] = await openMediaPicker({ mediaFilter: 'image', multiple: false });
+      if (file) onChange(driveApi.imageUrl(file.id, 'full'));
+    } catch (err) {
+      setDriveError(err instanceof Error ? err.message : 'Auswahl fehlgeschlagen.');
+    }
+    setPickingDrive(false);
   };
 
   return (
@@ -90,13 +104,17 @@ export function CoverImagePicker({
       )}
 
       {tab === 'drive' && (
-        <DriveFolderPicker
-          label="Titelbild aus Drive wählen"
-          mediaFilter="image"
-          size="full"
-          buttonLabel="Als Titelbild verwenden"
-          onPick={(url) => onChange(url)}
-        />
+        <div className="space-y-2">
+          <button
+            type="button"
+            onClick={pickFromDrive}
+            disabled={pickingDrive}
+            className="text-xs bg-stone-100 text-stone-900 px-3 py-2 rounded-md font-medium hover:bg-white transition-colors disabled:opacity-50"
+          >
+            {pickingDrive ? 'Öffnet …' : 'Titelbild aus Drive wählen …'}
+          </button>
+          {driveError && <p className="text-xs text-red-400">{driveError}</p>}
+        </div>
       )}
     </div>
   );

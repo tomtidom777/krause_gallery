@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { adminGalleriesApi } from '@/lib/api';
+import { adminGalleriesApi, driveApi } from '@/lib/api';
 import type { Gallery, GalleryPhoto } from '@/lib/api';
 import { X, Plus, Trash2, ArrowUp, ArrowDown, HardDrive, Video, Image } from 'lucide-react';
-import { DriveFolderPicker } from '@/components/DriveFolderPicker';
+import { openMediaPicker } from '@/lib/googleDrivePicker';
 
 export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: () => void }) {
   const [photos, setPhotos] = useState<GalleryPhoto[]>([]);
@@ -15,6 +15,8 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
   const [adding, setAdding] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [syncResult, setSyncResult] = useState('');
+  const [pickingMedia, setPickingMedia] = useState(false);
+  const [pickerError, setPickerError] = useState('');
 
   const fetchPhotos = async () => {
     setLoading(true);
@@ -83,6 +85,29 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
     setSyncing(false);
   };
 
+  const pickFromDrive = async () => {
+    setPickingMedia(true);
+    setPickerError('');
+    try {
+      const picked = await openMediaPicker({ multiple: true });
+      for (const file of picked) {
+        const isVideo = file.mimeType?.includes('video/') ?? false;
+        const originalUrl = driveApi.imageUrl(file.id, 'full');
+        await adminGalleriesApi.addPhoto(gallery.id, {
+          title: file.name.replace(/\.[^/.]+$/, ''),
+          preview_url: driveApi.imageUrl(file.id, 'thumbnail'),
+          original_url: originalUrl,
+          video_url: isVideo ? originalUrl : null,
+          media_type: isVideo ? 'video' : 'photo',
+        });
+      }
+      if (picked.length > 0) fetchPhotos();
+    } catch (err) {
+      setPickerError(err instanceof Error ? err.message : 'Auswahl fehlgeschlagen.');
+    }
+    setPickingMedia(false);
+  };
+
   return (
     <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4" onClick={onClose}>
       <div
@@ -120,22 +145,24 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
             </div>
           )}
 
-          {/* Drive folder picker */}
-          <DriveFolderPicker
-            onPick={(previewProxy, fileName, isVideo) => {
-              setPreviewUrl(previewProxy);
-              setOriginalUrl(previewProxy.replace('size=thumbnail', 'size=full'));
-              if (isVideo) {
-                setMediaType('video');
-                setVideoUrl(previewProxy.replace('size=thumbnail', 'size=full'));
-                if (!title) setTitle(fileName.replace(/\.[^/.]+$/, ''));
-              } else {
-                setMediaType('photo');
-                setVideoUrl('');
-              }
-            }}
-            label="Foto oder Video aus Drive"
-          />
+          {/* Drive picker — browse Drive natively and add one or more photos/videos at once */}
+          <div className="bg-white/[0.02] border border-white/10 rounded-lg p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 text-sm text-stone-200">
+                <HardDrive className="w-4 h-4 text-stone-400" />
+                <span>Aus Google Drive hinzufügen</span>
+              </div>
+              <button
+                type="button"
+                onClick={pickFromDrive}
+                disabled={pickingMedia}
+                className="text-xs bg-stone-100 text-stone-900 px-3 py-2 rounded-md font-medium hover:bg-white transition-colors disabled:opacity-50"
+              >
+                {pickingMedia ? 'Lädt …' : 'Fotos/Videos durchsuchen …'}
+              </button>
+            </div>
+            {pickerError && <p className="text-xs text-red-400">{pickerError}</p>}
+          </div>
 
           {/* Add form */}
           <form onSubmit={addPhoto} className="bg-white/[0.02] border border-white/10 rounded-lg p-4 space-y-3">

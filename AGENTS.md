@@ -90,11 +90,23 @@ year instead of a blank placeholder (`src/components/CoverBanner.tsx`).
 
 ## Google Drive integration (optional)
 The admin area's "Google Drive" tab lets you import photos/videos from Drive
-folders. It's optional — the app works fully without it. To enable it, set
-`GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` (OAuth 2.0 Web application
-credentials from the Google Cloud Console) and register
-`<your-site-origin>/api/admin/drive/oauth2callback` as an authorized redirect
-URI.
+folders. It's optional — the app works fully without it.
+
+1. `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` — OAuth 2.0 Web application
+   credentials from the Google Cloud Console. Register
+   `<your-site-origin>/api/admin/drive/oauth2callback` as an authorized
+   redirect URI. Required to connect a Drive account at all.
+2. `GOOGLE_API_KEY` — a plain API key (Cloud Console -> Credentials ->
+   "Create Credentials" -> "API key"), separate from the OAuth credentials.
+   Powers the native Google Picker popup (`src/lib/googleDrivePicker.ts`)
+   used everywhere a Drive folder or photo/video is picked in the admin
+   area — without it, Drive connects fine but the folder/file picker
+   buttons show an error telling you it's missing.
+
+Every Drive `files.list` call requests `supportsAllDrives`/
+`includeItemsFromAllDrives` (`server/routes/drive.js`), so content in a
+Shared Drive works the same as content in the connected account's own My
+Drive.
 
 ## Notes
 - The app uses hash-based routing (`#admin`, `#portfolio`, `#galleries`, `#about`).

@@ -62,6 +62,22 @@ adminDriveRouter.get('/drive/status', (_req, res) => {
   res.json({ connected: driveConnected() });
 });
 
+// Powers the native Google Picker popup in the browser (src/lib/googleDrivePicker.ts):
+// hands the already-authenticated admin a short-lived access token (read-only
+// Drive scope, no refresh token — that stays server-side) plus the Picker API
+// key. The Picker itself talks directly to Google from the browser; this
+// endpoint just lets it reuse the Drive connection already set up here.
+adminDriveRouter.get('/drive/picker-config', async (_req, res) => {
+  if (!env.googleApiKey) {
+    return res.status(500).json({
+      error: 'GOOGLE_API_KEY ist nicht konfiguriert (Google Cloud Console -> Anmeldedaten -> API-Schlüssel erstellen).',
+    });
+  }
+  const accessToken = await getValidAccessToken();
+  if (!accessToken) return res.status(401).json({ error: 'Google Drive not connected' });
+  res.json({ apiKey: env.googleApiKey, accessToken });
+});
+
 adminDriveRouter.get('/drive/connect', (req, res) => {
   if (!requireGoogleConfig(res)) return;
   const scope = encodeURIComponent('https://www.googleapis.com/auth/drive.readonly');
