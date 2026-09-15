@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { portfolioApi, adminPortfolioApi, driveApi } from '@/lib/api';
+import { portfolioApi, adminPortfolioApi, driveApi, uploadsApi } from '@/lib/api';
 import type { PortfolioImage, PortfolioSettings } from '@/lib/api';
-import { Plus, Trash2, ArrowUp, ArrowDown, Save, Video, Image, HardDrive } from 'lucide-react';
+import { Plus, Trash2, ArrowUp, ArrowDown, Save, Video, Image, HardDrive, Upload } from 'lucide-react';
 import { openMediaPicker } from '@/lib/googleDrivePicker';
 import { DriveFolderPicker } from '@/components/DriveFolderPicker';
 
@@ -21,6 +21,8 @@ export function AdminPortfolio() {
   const [pickingMedia, setPickingMedia] = useState(false);
   const [pickerError, setPickerError] = useState('');
   const [useClassicPicker, setUseClassicPicker] = useState(false);
+  const [uploadingMedia, setUploadingMedia] = useState(false);
+  const [uploadError, setUploadError] = useState('');
 
   useEffect(() => {
     portfolioApi.get().then(({ settings, images }) => {
@@ -115,6 +117,27 @@ export function AdminPortfolio() {
     refreshImages();
   };
 
+  const uploadLocalFiles = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    setUploadingMedia(true);
+    setUploadError('');
+    try {
+      for (const file of Array.from(files)) {
+        const { url } = await uploadsApi.upload(file);
+        await adminPortfolioApi.addImage({
+          title: file.name.replace(/\.[^/.]+$/, ''),
+          description: '',
+          image_url: url,
+          media_type: 'photo',
+        });
+      }
+      refreshImages();
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : 'Upload fehlgeschlagen.');
+    }
+    setUploadingMedia(false);
+  };
+
   if (loading) return <p className="text-stone-500 text-sm">Lade …</p>;
 
   return (
@@ -152,30 +175,58 @@ export function AdminPortfolio() {
         </div>
       </div>
 
-      {/* Drive picker — browse Drive natively and add one or more images/videos at once */}
-      <div className="bg-white/[0.02] border border-white/10 rounded-xl p-6 space-y-3">
-        <div className="flex items-center gap-2 text-sm text-stone-200">
-          <HardDrive className="w-4 h-4 text-stone-400" />
-          <span>Aus Google Drive hinzufügen</span>
+      {/* Two parallel media sources: Drive picker and local PC upload */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="bg-white/[0.02] border border-white/10 rounded-xl p-6 space-y-3">
+          <div className="flex items-center gap-2 text-sm text-stone-200">
+            <HardDrive className="w-4 h-4 text-stone-400" />
+            <span>Aus Google Drive</span>
+          </div>
+          {useClassicPicker ? (
+            <DriveFolderPicker onPick={addFromClassicPicker} label="Bild oder Video aus Drive" />
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={pickFromDrive}
+                disabled={pickingMedia}
+                className="w-full text-xs bg-stone-100 text-stone-900 px-3 py-2 rounded-md font-medium hover:bg-white transition-colors disabled:opacity-50"
+              >
+                {pickingMedia ? 'Lädt …' : 'Bilder/Videos durchsuchen …'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setUseClassicPicker(true)}
+                className="text-xs text-stone-500 hover:text-stone-300 underline transition-colors"
+              >
+                Popup-Probleme? Einfache Auswahl verwenden
+              </button>
+            </>
+          )}
+          {pickerError && !useClassicPicker && <p className="text-xs text-red-400">{pickerError}</p>}
+          {useClassicPicker && (
+            <p className="text-xs text-stone-500">
+              Google Picker nicht verfügbar ({pickerError || 'GOOGLE_API_KEY fehlt'}) — einfache Auswahl wird verwendet.
+            </p>
+          )}
         </div>
-        {useClassicPicker ? (
-          <DriveFolderPicker onPick={addFromClassicPicker} label="Bild oder Video aus Drive" />
-        ) : (
-          <button
-            type="button"
-            onClick={pickFromDrive}
-            disabled={pickingMedia}
-            className="text-xs bg-stone-100 text-stone-900 px-3 py-2 rounded-md font-medium hover:bg-white transition-colors disabled:opacity-50"
-          >
-            {pickingMedia ? 'Lädt …' : 'Bilder/Videos durchsuchen …'}
-          </button>
-        )}
-        {pickerError && !useClassicPicker && <p className="text-xs text-red-400">{pickerError}</p>}
-        {useClassicPicker && (
-          <p className="text-xs text-stone-500">
-            Google Picker nicht verfügbar ({pickerError || 'GOOGLE_API_KEY fehlt'}) — einfache Auswahl wird verwendet.
-          </p>
-        )}
+
+        <div className="bg-white/[0.02] border border-white/10 rounded-xl p-6 space-y-3">
+          <div className="flex items-center gap-2 text-sm text-stone-200">
+            <Upload className="w-4 h-4 text-stone-400" />
+            <span>Vom PC hochladen</span>
+          </div>
+          <input
+            type="file"
+            multiple
+            accept="image/png,image/jpeg,image/webp,image/gif"
+            disabled={uploadingMedia}
+            onChange={(e) => uploadLocalFiles(e.target.files)}
+            className="block w-full text-xs text-stone-400 file:mr-2 file:py-2 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-medium file:bg-stone-100 file:text-stone-900 hover:file:bg-white file:cursor-pointer cursor-pointer"
+          />
+          {uploadingMedia && <p className="text-xs text-stone-400">Lädt hoch …</p>}
+          {uploadError && <p className="text-xs text-red-400">{uploadError}</p>}
+        </div>
       </div>
 
       {/* Add image */}

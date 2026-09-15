@@ -117,14 +117,23 @@ export function CoverImagePicker({
               onPick={(url) => onChange(url)}
             />
           ) : (
-            <button
-              type="button"
-              onClick={pickFromDrive}
-              disabled={pickingDrive}
-              className="text-xs bg-stone-100 text-stone-900 px-3 py-2 rounded-md font-medium hover:bg-white transition-colors disabled:opacity-50"
-            >
-              {pickingDrive ? 'Öffnet …' : 'Titelbild aus Drive wählen …'}
-            </button>
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={pickFromDrive}
+                disabled={pickingDrive}
+                className="text-xs bg-stone-100 text-stone-900 px-3 py-2 rounded-md font-medium hover:bg-white transition-colors disabled:opacity-50"
+              >
+                {pickingDrive ? 'Öffnet …' : 'Titelbild aus Drive wählen …'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setUseClassicPicker(true)}
+                className="text-xs text-stone-500 hover:text-stone-300 underline transition-colors"
+              >
+                Popup-Probleme? Einfache Auswahl verwenden
+              </button>
+            </div>
           )}
           {driveError && !useClassicPicker && <p className="text-xs text-red-400">{driveError}</p>}
           {useClassicPicker && (

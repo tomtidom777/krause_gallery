@@ -200,14 +200,23 @@ export function AdminGalleryModal({
                 </div>
               </div>
             ) : (
-              <button
-                type="button"
-                onClick={pickFolder}
-                disabled={pickingFolder}
-                className="text-xs bg-white/5 border border-white/10 text-stone-200 px-3 py-2 rounded-md hover:bg-white/10 transition-colors disabled:opacity-50 flex items-center gap-1.5"
-              >
-                <FolderOpen className="w-3.5 h-3.5" /> {pickingFolder ? 'Öffnet …' : 'Ordner durchsuchen …'}
-              </button>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={pickFolder}
+                  disabled={pickingFolder}
+                  className="text-xs bg-white/5 border border-white/10 text-stone-200 px-3 py-2 rounded-md hover:bg-white/10 transition-colors disabled:opacity-50 flex items-center gap-1.5"
+                >
+                  <FolderOpen className="w-3.5 h-3.5" /> {pickingFolder ? 'Öffnet …' : 'Ordner durchsuchen …'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setUseClassicFolders(true); loadFolders(); }}
+                  className="text-xs text-stone-500 hover:text-stone-300 underline transition-colors"
+                >
+                  Popup-Probleme? Einfache Auswahl verwenden
+                </button>
+              </div>
             )}
             {pickerError && !useClassicFolders && <p className="text-xs text-red-400">{pickerError}</p>}
             {useClassicFolders && (

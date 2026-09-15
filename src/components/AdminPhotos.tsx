@@ -188,14 +188,23 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
               {useClassicPicker ? (
                 <DriveFolderPicker onPick={addFromClassicPicker} label="Foto oder Video aus Drive" />
               ) : (
-                <button
-                  type="button"
-                  onClick={pickFromDrive}
-                  disabled={pickingMedia}
-                  className="w-full text-xs bg-stone-100 text-stone-900 px-3 py-2 rounded-md font-medium hover:bg-white transition-colors disabled:opacity-50"
-                >
-                  {pickingMedia ? 'Lädt …' : 'Fotos/Videos durchsuchen …'}
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={pickFromDrive}
+                    disabled={pickingMedia}
+                    className="w-full text-xs bg-stone-100 text-stone-900 px-3 py-2 rounded-md font-medium hover:bg-white transition-colors disabled:opacity-50"
+                  >
+                    {pickingMedia ? 'Lädt …' : 'Fotos/Videos durchsuchen …'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setUseClassicPicker(true)}
+                    className="text-xs text-stone-500 hover:text-stone-300 underline transition-colors"
+                  >
+                    Popup-Probleme? Einfache Auswahl verwenden
+                  </button>
+                </>
               )}
               {pickerError && !useClassicPicker && <p className="text-xs text-red-400">{pickerError}</p>}
               {useClassicPicker && (
