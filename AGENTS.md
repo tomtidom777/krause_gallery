@@ -33,6 +33,19 @@ both the built frontend and the API). The SQLite database lives at
 `./data/gallery.db` on the host, mounted into the container so it survives
 rebuilds.
 
+### Windows helper scripts
+- `docker_build.bat` — local sanity build (`docker build`), checks Docker
+  Desktop is installed and running first. Requires Docker locally.
+- `docker_deploy.bat` — deploys to a remote server over SSH (e.g. one
+  reachable via Tailscale), without needing Docker installed on the Windows
+  machine at all: it clones/pulls the repo on the server and runs
+  `docker compose up -d --build` there. Configure the target once in
+  `deploy.env` (copy from `deploy.env.example`) — `REMOTE_HOST`,
+  `REMOTE_USER`, `REMOTE_DIR`, `REMOTE_SSH_PORT`. Requires SSH key-based
+  login to the server already working, and git + Docker + the Docker
+  Compose plugin installed there (the script checks and tells you what's
+  missing rather than installing anything remotely for you).
+
 ## Admin login
 There is no user table / sign-up flow. The single admin account is
 configured entirely via environment variables:
