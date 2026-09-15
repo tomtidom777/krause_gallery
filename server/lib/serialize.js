@@ -14,6 +14,7 @@ export function mapGallery(row) {
     unlisted: !!row.unlisted,
     drive_folder_id: row.drive_folder_id,
     media_folder: row.media_folder ?? null,
+    watermark_enabled: !!row.watermark_enabled,
     created_at: row.created_at,
     updated_at: row.updated_at,
     protected: !!row.is_protected,
@@ -72,6 +73,9 @@ export function mapSiteSettings(row) {
     about_email: row.about_email,
     about_phone: row.about_phone,
     permalink_base_url: row.permalink_base_url ?? '',
+    watermark_mode: row.watermark_mode ?? 'none',
+    watermark_text: row.watermark_text ?? '',
+    watermark_image_url: row.watermark_image_url ?? '',
     updated_at: row.updated_at,
   };
 }

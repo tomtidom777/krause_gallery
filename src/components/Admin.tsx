@@ -7,11 +7,12 @@ import { AdminPhotos } from '@/components/AdminPhotos';
 import { AdminPortfolio } from '@/components/AdminPortfolio';
 import { AdminGalleryModal } from '@/components/AdminGalleryModal';
 import { AdminSiteSettings } from '@/components/AdminSiteSettings';
+import { AdminWatermark } from '@/components/AdminWatermark';
 import { CoverBanner } from '@/components/CoverBanner';
-import { Lock, EyeOff, LogOut, LayoutGrid, Briefcase, Eye, HardDrive, RefreshCw, Home, Link2, Copy, Check } from 'lucide-react';
+import { Lock, EyeOff, LogOut, LayoutGrid, Briefcase, Eye, HardDrive, RefreshCw, Home, Link2, Copy, Check, Stamp } from 'lucide-react';
 
 type Route = 'portfolio' | 'galleries' | 'about' | 'admin';
-type Tab = 'galleries' | 'portfolio' | 'drive' | 'site';
+type Tab = 'galleries' | 'portfolio' | 'drive' | 'site' | 'watermark';
 
 export function Admin({
   authenticated,
@@ -153,6 +154,7 @@ export function Admin({
           <TabButton active={tab === 'portfolio'} onClick={() => setTab('portfolio')} icon={<Briefcase className="w-4 h-4" />} label="Portfolio" />
           <TabButton active={tab === 'drive'} onClick={() => setTab('drive')} icon={<HardDrive className="w-4 h-4" />} label="Google Drive" />
           <TabButton active={tab === 'site'} onClick={() => setTab('site')} icon={<Home className="w-4 h-4" />} label="Startseite" />
+          <TabButton active={tab === 'watermark'} onClick={() => setTab('watermark')} icon={<Stamp className="w-4 h-4" />} label="Wasserzeichen" />
         </div>
 
         {tab === 'galleries' && (
@@ -198,6 +200,8 @@ export function Admin({
         {tab === 'portfolio' && <AdminPortfolio />}
 
         {tab === 'site' && <AdminSiteSettings />}
+
+        {tab === 'watermark' && <AdminWatermark />}
 
         {tab === 'drive' && (
           <div className="max-w-2xl">
@@ -348,6 +352,11 @@ function GalleryRow({
             {gallery.unlisted && (
               <span title="Privat geteilt — nicht in der Übersicht">
                 <EyeOff className="w-3.5 h-3.5 text-stone-400 flex-shrink-0" />
+              </span>
+            )}
+            {gallery.watermark_enabled && (
+              <span title="Wasserzeichen aktiv">
+                <Stamp className="w-3.5 h-3.5 text-stone-400 flex-shrink-0" />
               </span>
             )}
           </div>

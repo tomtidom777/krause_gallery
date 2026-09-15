@@ -10,6 +10,7 @@ import { adminPortfolioRouter, publicPortfolioRouter } from './routes/portfolio.
 import { adminSettingsRouter, publicSettingsRouter } from './routes/settings.js';
 import { adminDriveRouter, publicDriveRouter } from './routes/drive.js';
 import { adminUploadsRouter } from './routes/uploads.js';
+import { publicWatermarkRouter } from './routes/watermark.js';
 
 const app = express();
 
@@ -27,6 +28,7 @@ app.use('/api/admin', adminSettingsRouter);
 app.use('/api', publicDriveRouter);
 app.use('/api/admin', adminDriveRouter);
 app.use('/api/admin', adminUploadsRouter);
+app.use('/api', publicWatermarkRouter);
 
 // Uploaded cover images (multer, server/routes/uploads.js) — publicly
 // readable, same as any other gallery cover image URL.

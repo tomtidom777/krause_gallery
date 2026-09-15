@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS galleries (
   unlisted INTEGER NOT NULL DEFAULT 0,
   drive_folder_id TEXT,
   media_folder TEXT,
+  watermark_enabled INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
@@ -64,6 +65,9 @@ CREATE TABLE IF NOT EXISTS site_settings (
   about_email TEXT NOT NULL DEFAULT '',
   about_phone TEXT NOT NULL DEFAULT '',
   permalink_base_url TEXT NOT NULL DEFAULT '',
+  watermark_mode TEXT NOT NULL DEFAULT 'none',
+  watermark_text TEXT NOT NULL DEFAULT '',
+  watermark_image_url TEXT NOT NULL DEFAULT '',
   updated_at TEXT NOT NULL
 );
 

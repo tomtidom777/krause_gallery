@@ -56,6 +56,7 @@ export type Gallery = {
   unlisted: boolean;
   drive_folder_id: string | null;
   media_folder: string | null;
+  watermark_enabled: boolean;
   created_at: string;
   updated_at: string;
   protected: boolean;
@@ -107,6 +108,9 @@ export type SiteSettings = {
   about_email: string;
   about_phone: string;
   permalink_base_url: string;
+  watermark_mode: 'none' | 'image' | 'text';
+  watermark_text: string;
+  watermark_image_url: string;
   updated_at: string;
 };
 

@@ -31,7 +31,11 @@ function ensureColumn(table, column, definition) {
 
 ensureColumn('galleries', 'unlisted', "INTEGER NOT NULL DEFAULT 0");
 ensureColumn('galleries', 'media_folder', 'TEXT');
+ensureColumn('galleries', 'watermark_enabled', "INTEGER NOT NULL DEFAULT 0");
 ensureColumn('site_settings', 'permalink_base_url', "TEXT NOT NULL DEFAULT ''");
+ensureColumn('site_settings', 'watermark_mode', "TEXT NOT NULL DEFAULT 'none'");
+ensureColumn('site_settings', 'watermark_text', "TEXT NOT NULL DEFAULT ''");
+ensureColumn('site_settings', 'watermark_image_url', "TEXT NOT NULL DEFAULT ''");
 
 // Seed the singleton settings rows so the app has sane defaults on first run.
 // (No demo galleries/photos are seeded — a fresh deployment starts empty.)

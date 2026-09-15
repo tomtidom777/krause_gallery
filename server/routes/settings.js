@@ -27,10 +27,15 @@ adminSettingsRouter.put('/site-settings', (req, res) => {
     about_email = existing.about_email,
     about_phone = existing.about_phone,
     permalink_base_url = existing.permalink_base_url,
+    watermark_mode = existing.watermark_mode,
+    watermark_text = existing.watermark_text,
+    watermark_image_url = existing.watermark_image_url,
   } = req.body ?? {};
+  const mode = ['none', 'image', 'text'].includes(watermark_mode) ? watermark_mode : 'none';
   db.prepare(
     `UPDATE site_settings SET hero_title = ?, hero_subtitle = ?, about_title = ?, about_subtitle = ?,
-       about_instagram = ?, about_email = ?, about_phone = ?, permalink_base_url = ?, updated_at = ? WHERE id = 1`,
+       about_instagram = ?, about_email = ?, about_phone = ?, permalink_base_url = ?,
+       watermark_mode = ?, watermark_text = ?, watermark_image_url = ?, updated_at = ? WHERE id = 1`,
   ).run(
     hero_title,
     hero_subtitle,
@@ -40,6 +45,9 @@ adminSettingsRouter.put('/site-settings', (req, res) => {
     about_email,
     about_phone,
     (permalink_base_url || '').trim().replace(/\/+$/, ''),
+    mode,
+    watermark_text || '',
+    watermark_image_url || '',
     new Date().toISOString(),
   );
   res.json(mapSiteSettings(getSettings()));

@@ -126,6 +126,33 @@ automatically falls back to a classic dropdown-based folder/file list
 import still works without `GOOGLE_API_KEY` at all, just with a plainer
 UI and no arbitrary-depth folder browsing.
 
+## Watermarking (optional)
+The admin area's "Wasserzeichen" tab configures one watermark globally —
+either an uploaded image (ideally a transparent PNG logo/signature) or a
+line of text — that gets composited (real pixels, not a CSS overlay) onto
+photos. Whether it's actually applied is a **per-gallery** on/off toggle in
+the gallery's edit dialog ("Wasserzeichen auf alle Fotos dieser Galerie
+anwenden"), so different galleries can opt in or out independently.
+
+- Compositing runs server-side via `jimp` (pure JS, no native deps —
+  `server/lib/watermark.js`), placed bottom-right, semi-transparent, sized
+  proportionally to the photo.
+- Works the same regardless of where a photo actually lives — a local
+  upload, a Google Drive proxy URL, or an arbitrary external URL a photo
+  was added with manually (`server/lib/imageSource.js` fetches the source
+  bytes in each case).
+- Results are cached to disk (`data/watermark-cache/`) keyed by the photo,
+  its source URL and the current watermark config, so a photo is only
+  processed once; changing the global watermark or a photo's source
+  invalidates the old cache entries automatically. Cache files are cleaned
+  up when their photo or gallery is deleted.
+- Only applies to photos — videos are served unmodified (compositing
+  frame-by-frame is out of scope).
+- Public photo endpoints (`server/routes/galleries.js`) point visitors at
+  `/api/watermark/photo/:id` instead of the raw URL when a gallery's
+  watermark is on; the endpoint itself falls back to the original URL for
+  videos or if no watermark is actually configured yet.
+
 ## Notes
 - The app uses hash-based routing (`#admin`, `#portfolio`, `#galleries`, `#about`).
 - Backend routes live in `server/routes/`; the frontend talks to them through
