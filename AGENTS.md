@@ -35,7 +35,9 @@ rebuilds.
 
 ### Windows helper scripts
 - `docker_build.bat` — local sanity build (`docker build`), checks Docker
-  Desktop is installed and running first. Requires Docker locally.
+  Desktop is installed and running first. Requires Docker locally. Tags the
+  image both `krause-gallery:local` and `krause-gallery:<version>` (read
+  from `package.json`).
 - `docker_deploy.bat` — deploys to a remote server over SSH (e.g. one
   reachable via Tailscale), without needing Docker installed on the Windows
   machine at all: it clones/pulls the repo on the server and runs
@@ -45,6 +47,19 @@ rebuilds.
   login to the server already working, and git + Docker + the Docker
   Compose plugin installed there (the script checks and tells you what's
   missing rather than installing anything remotely for you).
+- `docker_push.bat <registry-host:port>` — alternative to `docker_deploy.bat`:
+  builds *locally* (run `docker_build.bat` first) and pushes the finished
+  image to a Docker registry instead of building on the server. Tags and
+  pushes both `:<version>` and `:latest`. The registry can be anything
+  reachable from this machine, e.g. a self-hosted registry on a Tailscale
+  server (`100.x.x.x:5000`); for an HTTP (non-TLS) registry, add it under
+  Docker Desktop -> Settings -> Docker Engine -> `"insecure-registries"`
+  first. On the server side, the receiving `docker-compose.yml` needs
+  `image: <registry>/krause-gallery:<version>` instead of `build: .`; after
+  that, each new push is picked up there with `docker compose pull && docker
+  compose up -d`. Useful as a Windows shortcut with the registry baked into
+  the target, e.g. a `.lnk` named `docker_push.bat - 100.68.13.43_5000.lnk`
+  whose target is `"...\docker_push.bat" 100.68.13.43:5000`.
 
 ## Admin login
 There is no user table / sign-up flow. The single admin account is
