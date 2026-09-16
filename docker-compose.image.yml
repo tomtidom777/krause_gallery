@@ -1,0 +1,49 @@
+services:
+  gallery:
+    # Prebuilt-image variant of docker-compose.yml, for a server that pulls
+    # from a registry (via docker_push.bat) instead of building from source
+    # over SSH (docker_deploy.bat). Everything else — env vars, volumes,
+    # port mapping — is identical to docker-compose.yml.
+    #
+    # Usage on the server:
+    #   docker compose -f docker-compose.image.yml pull
+    #   docker compose -f docker-compose.image.yml up -d
+    #
+    # GALLERY_IMAGE defaults to :latest (whatever docker_push.bat last
+    # pushed); pin an exact version in .env instead if you want deploys to
+    # be explicit rather than automatic, e.g.:
+    #   GALLERY_IMAGE=100.68.13.43:5000/krause-gallery:0.1.0
+    image: ${GALLERY_IMAGE:-100.68.13.43:5000/krause-gallery:latest}
+    container_name: krause-gallery
+    restart: unless-stopped
+    ports:
+      - "${PORT:-3000}:3000"
+    environment:
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+      SESSION_SECRET: ${SESSION_SECRET:-}
+      SITE_ORIGIN: ${SITE_ORIGIN:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GOOGLE_API_KEY: ${GOOGLE_API_KEY:-}
+      MEDIA_DIR: /app/media
+      DRIVE_CACHE_DIR: /app/drive-cache
+      PORT: 3000
+    volumes:
+      # Persists the SQLite database, its automatic backups
+      # (data/backups/), the generated session secret and uploaded cover
+      # images across container restarts/rebuilds. Point this at whatever
+      # host path/disk should hold it via DATA_HOST_DIR in .env; defaults
+      # to a "data" folder next to this file.
+      - ${DATA_HOST_DIR:-./data}:/app/data
+      # Original gallery photos/videos uploaded from the admin's PC. Point
+      # this at whatever host path you want the originals to actually live
+      # on (a big disk, a NAS mount, ...) via MEDIA_HOST_DIR in .env;
+      # defaults to a "media" folder next to this file.
+      - ${MEDIA_HOST_DIR:-./media}:/app/media
+      # Local cache of full-resolution Google Drive images (bounded by the
+      # quota set in Admin -> Google Drive, LRU-evicted). Safe to point at
+      # a fast/scratch disk, or to just delete — it rebuilds itself from
+      # Drive automatically. Defaults to a "drive-cache" folder next to
+      # this file; override via DRIVE_CACHE_HOST_DIR in .env.
+      - ${DRIVE_CACHE_HOST_DIR:-./drive-cache}:/app/drive-cache
