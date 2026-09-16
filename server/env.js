@@ -68,6 +68,20 @@ if (!SESSION_SECRET) {
   }
 }
 
+// SITE_ORIGIN is used verbatim to build the Google Drive OAuth redirect URI
+// (server/routes/drive.js), so a value without a scheme (e.g. just
+// "example.com" instead of "https://example.com") produces a malformed
+// redirect_uri that Google rejects with a cryptic "Fehler 400:
+// invalid_request" — normalize it defensively instead of failing silently.
+let SITE_ORIGIN = (process.env.SITE_ORIGIN || '').trim().replace(/\/+$/, '');
+if (SITE_ORIGIN && !/^https?:\/\//i.test(SITE_ORIGIN)) {
+  console.warn(
+    `\n[krause-gallery] WARNUNG: SITE_ORIGIN="${SITE_ORIGIN}" hat kein http(s):// davor.\n` +
+      `[krause-gallery] Nehme "https://${SITE_ORIGIN}" an — bitte SITE_ORIGIN in der .env korrigieren.\n`,
+  );
+  SITE_ORIGIN = `https://${SITE_ORIGIN}`;
+}
+
 export const env = {
   port: Number(process.env.PORT) || 3000,
   nodeEnv: process.env.NODE_ENV || 'development',
@@ -79,7 +93,7 @@ export const env = {
   adminUsername: ADMIN_USERNAME,
   adminPassword: ADMIN_PASSWORD,
   sessionSecret: SESSION_SECRET,
-  siteOrigin: process.env.SITE_ORIGIN || '',
+  siteOrigin: SITE_ORIGIN,
   googleClientId: process.env.GOOGLE_CLIENT_ID || '',
   googleClientSecret: process.env.GOOGLE_CLIENT_SECRET || '',
   // Separate from the OAuth client id/secret — a simple API key (Google
