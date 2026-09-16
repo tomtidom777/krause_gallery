@@ -7,6 +7,8 @@ export type FavoriteEntry = {
   originalUrl: string;
   title: string;
   galleryName: string;
+  /** Set when the photo came from a gallery with watermarking enabled — download is blocked for these. */
+  watermarked?: boolean;
 };
 
 export function loadFavorites(): FavoriteEntry[] {

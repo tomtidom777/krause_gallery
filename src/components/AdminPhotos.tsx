@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { adminGalleriesApi, driveApi } from '@/lib/api';
+import { adminGalleriesApi, driveApi, siteSettingsApi } from '@/lib/api';
 import type { Gallery, GalleryPhoto } from '@/lib/api';
-import { X, Plus, Trash2, ArrowUp, ArrowDown, HardDrive, Upload, Video, Image } from 'lucide-react';
+import { X, Plus, Trash2, ArrowUp, ArrowDown, HardDrive, Upload, Video, Image, Stamp } from 'lucide-react';
+import { isWatermarkConfigured } from '@/lib/watermark';
 import { openMediaPicker } from '@/lib/googleDrivePicker';
 import { DriveFolderPicker } from '@/components/DriveFolderPicker';
 
@@ -22,6 +23,11 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
   const [useClassicPicker, setUseClassicPicker] = useState(true);
   const [uploadingMedia, setUploadingMedia] = useState(false);
   const [uploadError, setUploadError] = useState('');
+  const [watermarkConfigured, setWatermarkConfigured] = useState(true);
+
+  useEffect(() => {
+    siteSettingsApi.get().then((s) => setWatermarkConfigured(isWatermarkConfigured(s))).catch(() => setWatermarkConfigured(true));
+  }, []);
 
   const fetchPhotos = async () => {
     setLoading(true);
@@ -62,6 +68,16 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
   const deletePhoto = async (photo: GalleryPhoto) => {
     if (!confirm('Eintrag entfernen?')) return;
     await adminGalleriesApi.removePhoto(gallery.id, photo.id);
+    fetchPhotos();
+  };
+
+  const toggleWatermark = async (photo: GalleryPhoto) => {
+    await adminGalleriesApi.updatePhoto(gallery.id, photo.id, { watermark_enabled: !photo.watermark_enabled });
+    fetchPhotos();
+  };
+
+  const setAllWatermark = async (enabled: boolean) => {
+    await adminGalleriesApi.setPhotosWatermark(gallery.id, enabled);
     fetchPhotos();
   };
 
@@ -302,6 +318,23 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
             <p className="text-stone-500 text-sm">Keine Medien in dieser Galerie.</p>
           ) : (
             <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2 text-xs text-stone-400">
+                  <Stamp className="w-3.5 h-3.5" />
+                  <span>Wasserzeichen:</span>
+                  <button onClick={() => setAllWatermark(true)} className="px-2 py-1 rounded border border-white/10 hover:bg-white/5 transition-colors">
+                    Alle
+                  </button>
+                  <button onClick={() => setAllWatermark(false)} className="px-2 py-1 rounded border border-white/10 hover:bg-white/5 transition-colors">
+                    Keine
+                  </button>
+                </div>
+                {!watermarkConfigured && (
+                  <p className="text-xs text-amber-400">
+                    Noch kein Wasserzeichen konfiguriert — Admin-Tab „Wasserzeichen".
+                  </p>
+                )}
+              </div>
               {photos.map((photo, idx) => (
                 <div key={photo.id} className="flex items-center gap-3 bg-white/[0.02] border border-white/5 rounded-lg p-3">
                   <img src={photo.preview_url} alt="" className="w-14 h-14 rounded object-cover flex-shrink-0" />
@@ -313,6 +346,17 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
                     <p className="text-xs text-stone-500 truncate">{photo.preview_url}</p>
                   </div>
                   <div className="flex items-center gap-1">
+                    {photo.media_type !== 'video' && (
+                      <button
+                        onClick={() => toggleWatermark(photo)}
+                        title="Wasserzeichen für dieses Foto"
+                        className={`w-8 h-8 rounded flex items-center justify-center transition-colors ${
+                          photo.watermark_enabled ? 'text-amber-400 bg-amber-400/10' : 'text-stone-500 hover:bg-white/5'
+                        }`}
+                      >
+                        <Stamp className="w-4 h-4" />
+                      </button>
+                    )}
                     <button
                       onClick={() => movePhoto(photo, 'up')}
                       disabled={idx === 0}

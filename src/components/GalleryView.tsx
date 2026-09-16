@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeft, Lock, X, ChevronLeft, ChevronRight, Heart, Download, Check, Video, Loader2 } from 'lucide-react';
-import { galleriesApi } from '@/lib/api';
-import type { Gallery, GalleryPhoto } from '@/lib/api';
+import { galleriesApi, siteSettingsApi } from '@/lib/api';
+import type { Gallery, GalleryPhoto, SiteSettings } from '@/lib/api';
 import { formatDate } from '@/lib/format';
 import { toggleFavorite, isFavorite, type FavoriteEntry } from '@/lib/favorites';
 import { downloadPhotosAsZip } from '@/lib/zipDownload';
+import { WatermarkOverlay } from '@/components/WatermarkOverlay';
+import { isWatermarkConfigured } from '@/lib/watermark';
 
 export function GalleryView({ gallery, onBack }: { gallery: Gallery; onBack: () => void }) {
   const isProtected = gallery.protected;
@@ -19,6 +21,19 @@ export function GalleryView({ gallery, onBack }: { gallery: Gallery; onBack: () 
   const [zipping, setZipping] = useState<'all' | 'selection' | null>(null);
   const [zipProgress, setZipProgress] = useState({ done: 0, total: 0 });
   const [zipNote, setZipNote] = useState('');
+  const [siteSettings, setSiteSettings] = useState<SiteSettings | null>(null);
+
+  useEffect(() => {
+    siteSettingsApi.get().then(setSiteSettings).catch(() => setSiteSettings(null));
+  }, []);
+
+  // Whether a watermark is configured globally at all — whether it actually
+  // applies to a given photo also depends on that photo's own
+  // watermark_enabled flag (set per-photo in the admin photo manager).
+  const watermarkReady = isWatermarkConfigured(siteSettings);
+  const isPhotoWatermarked = (photo: GalleryPhoto) =>
+    watermarkReady && photo.watermark_enabled && photo.media_type !== 'video';
+  const downloadablePhotos = photos.filter((p) => !isPhotoWatermarked(p));
 
   const checkPassword = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -44,7 +59,7 @@ export function GalleryView({ gallery, onBack }: { gallery: Gallery; onBack: () 
       .finally(() => setLoadingPhotos(false));
   }, [gallery.id, isProtected, unlocked]);
 
-  const runZipDownload = async (which: 'all' | 'selection', items: GalleryPhoto[]) => {
+  const runZipDownload = async (which: 'all' | 'selection', items: GalleryPhoto[], watermarkExcluded = 0) => {
     if (items.length === 0 || zipping) return;
     setZipping(which);
     setZipNote('');
@@ -53,9 +68,14 @@ export function GalleryView({ gallery, onBack }: { gallery: Gallery; onBack: () 
       const { skipped } = await downloadPhotosAsZip(items, gallery.name || 'galerie', (done, total) =>
         setZipProgress({ done, total })
       );
-      if (skipped > 0) {
-        setZipNote(`${skipped} Datei(en) konnten nicht heruntergeladen werden und wurden ausgelassen.`);
+      const notes: string[] = [];
+      if (watermarkExcluded > 0) {
+        notes.push(`${watermarkExcluded} wasserzeichengeschützte Datei(en) wurden nicht mit heruntergeladen.`);
       }
+      if (skipped > 0) {
+        notes.push(`${skipped} Datei(en) konnten nicht heruntergeladen werden und wurden ausgelassen.`);
+      }
+      if (notes.length > 0) setZipNote(notes.join(' '));
     } catch {
       setZipNote('ZIP-Download ist fehlgeschlagen.');
     }
@@ -144,34 +164,44 @@ export function GalleryView({ gallery, onBack }: { gallery: Gallery; onBack: () 
             <span>
               {selected.size > 0 ? `${selected.size} ausgewählt` : `${photos.length} Fotos`}
             </span>
-            <div className="flex items-center gap-4">
-              {selected.size > 0 && (
+            {downloadablePhotos.length === 0 ? (
+              <span className="flex items-center gap-2 text-xs text-stone-500">
+                <Lock className="w-3.5 h-3.5" /> Download deaktiviert (Wasserzeichen aktiv)
+              </span>
+            ) : (
+              <div className="flex items-center gap-4">
+                {selected.size > 0 && (
+                  <button
+                    onClick={() => {
+                      const chosen = photos.filter((p) => selected.has(p.id));
+                      const downloadable = chosen.filter((p) => !isPhotoWatermarked(p));
+                      runZipDownload('selection', downloadable, chosen.length - downloadable.length);
+                    }}
+                    disabled={zipping !== null}
+                    className="flex items-center gap-2 text-stone-200 hover:text-white transition-colors disabled:opacity-50"
+                  >
+                    {zipping === 'selection' ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Download className="w-4 h-4" />
+                    )}
+                    Auswahl herunterladen
+                  </button>
+                )}
                 <button
-                  onClick={() => runZipDownload('selection', photos.filter((p) => selected.has(p.id)))}
+                  onClick={() => runZipDownload('all', downloadablePhotos, photos.length - downloadablePhotos.length)}
                   disabled={zipping !== null}
                   className="flex items-center gap-2 text-stone-200 hover:text-white transition-colors disabled:opacity-50"
                 >
-                  {zipping === 'selection' ? (
+                  {zipping === 'all' ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
                   ) : (
                     <Download className="w-4 h-4" />
                   )}
-                  Auswahl herunterladen
+                  Alle herunterladen
                 </button>
-              )}
-              <button
-                onClick={() => runZipDownload('all', photos)}
-                disabled={zipping !== null}
-                className="flex items-center gap-2 text-stone-200 hover:text-white transition-colors disabled:opacity-50"
-              >
-                {zipping === 'all' ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : (
-                  <Download className="w-4 h-4" />
-                )}
-                Alle herunterladen
-              </button>
-            </div>
+              </div>
+            )}
           </div>
           {zipping && (
             <p className="text-xs text-stone-500 mb-4">
@@ -184,6 +214,7 @@ export function GalleryView({ gallery, onBack }: { gallery: Gallery; onBack: () 
             {photos.map((photo, idx) => {
               const fav = isFavorite(photo.id);
               const sel = selected.has(photo.id);
+              const marked = isPhotoWatermarked(photo);
               return (
                 <div key={photo.id} className="break-inside-avoid relative group rounded-lg overflow-hidden">
                   {photo.media_type === 'video' && photo.video_url ? (
@@ -199,9 +230,12 @@ export function GalleryView({ gallery, onBack }: { gallery: Gallery; onBack: () 
                       alt={photo.title}
                       loading="lazy"
                       onClick={() => setLightboxIndex(idx)}
+                      onContextMenu={marked ? (e) => e.preventDefault() : undefined}
+                      draggable={!marked}
                       className="w-full cursor-zoom-in object-cover transition-transform duration-500 group-hover:scale-[1.02]"
                     />
                   )}
+                  {marked && siteSettings && <WatermarkOverlay settings={siteSettings} size="sm" />}
                   {photo.media_type === 'video' && (
                     <div className="absolute top-3 right-3">
                       <div className="bg-black/60 backdrop-blur-sm px-2 py-1 rounded-full">
@@ -220,6 +254,7 @@ export function GalleryView({ gallery, onBack }: { gallery: Gallery; onBack: () 
                           originalUrl: photo.original_url,
                           title: photo.title,
                           galleryName: gallery.name,
+                          watermarked: marked,
                         };
                         toggleFavorite(entry);
                         // force re-render
@@ -229,20 +264,22 @@ export function GalleryView({ gallery, onBack }: { gallery: Gallery; onBack: () 
                     >
                       <Heart className={`w-4 h-4 ${fav ? 'fill-red-500 text-red-500' : ''}`} />
                     </button>
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        const next = new Set(selected);
-                        if (sel) next.delete(photo.id);
-                        else next.add(photo.id);
-                        setSelected(next);
-                      }}
-                      className={`w-9 h-9 rounded-full backdrop-blur-sm flex items-center justify-center transition-colors ${
-                        sel ? 'bg-stone-100 text-stone-900' : 'bg-black/50 text-white hover:bg-black/70'
-                      }`}
-                    >
-                      <Check className="w-4 h-4" />
-                    </button>
+                    {!marked && (
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          const next = new Set(selected);
+                          if (sel) next.delete(photo.id);
+                          else next.add(photo.id);
+                          setSelected(next);
+                        }}
+                        className={`w-9 h-9 rounded-full backdrop-blur-sm flex items-center justify-center transition-colors ${
+                          sel ? 'bg-stone-100 text-stone-900' : 'bg-black/50 text-white hover:bg-black/70'
+                        }`}
+                      >
+                        <Check className="w-4 h-4" />
+                      </button>
+                    )}
                   </div>
                   {photo.title && (
                     <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/70 to-transparent p-3 opacity-0 group-hover:opacity-100 transition-opacity">
@@ -262,6 +299,8 @@ export function GalleryView({ gallery, onBack }: { gallery: Gallery; onBack: () 
           index={lightboxIndex}
           galleryName={gallery.name}
           galleryId={gallery.id}
+          watermarkReady={watermarkReady}
+          siteSettings={siteSettings}
           onClose={() => setLightboxIndex(null)}
           onPrev={() => setLightboxIndex((i) => (i! > 0 ? i! - 1 : photos.length - 1))}
           onNext={() => setLightboxIndex((i) => (i! < photos.length - 1 ? i! + 1 : 0))}
@@ -276,6 +315,8 @@ function Lightbox({
   index,
   galleryName,
   galleryId,
+  watermarkReady,
+  siteSettings,
   onClose,
   onPrev,
   onNext,
@@ -284,11 +325,14 @@ function Lightbox({
   index: number;
   galleryName: string;
   galleryId: string;
+  watermarkReady: boolean;
+  siteSettings: SiteSettings | null;
   onClose: () => void;
   onPrev: () => void;
   onNext: () => void;
 }) {
   const photo = photos[index];
+  const photoWatermarked = watermarkReady && photo.watermark_enabled && photo.media_type !== 'video';
   const [fav, setFav] = useState(isFavorite(photo.id));
 
   useEffect(() => {
@@ -313,6 +357,7 @@ function Lightbox({
       originalUrl: photo.original_url,
       title: photo.title,
       galleryName,
+      watermarked: photoWatermarked,
     };
     toggleFavorite(entry);
     setFav(isFavorite(photo.id));
@@ -355,12 +400,16 @@ function Lightbox({
           onClick={(e) => e.stopPropagation()}
         />
       ) : (
-        <img
-          src={photo.original_url}
-          alt={photo.title}
-          className="max-h-[85vh] max-w-[90vw] object-contain"
-          onClick={(e) => e.stopPropagation()}
-        />
+        <div className="relative inline-block max-h-[85vh] max-w-[90vw]" onClick={(e) => e.stopPropagation()}>
+          <img
+            src={photo.original_url}
+            alt={photo.title}
+            onContextMenu={photoWatermarked ? (e) => e.preventDefault() : undefined}
+            draggable={!photoWatermarked}
+            className="block max-h-[85vh] max-w-[90vw] object-contain"
+          />
+          {photoWatermarked && siteSettings && <WatermarkOverlay settings={siteSettings} size="lg" />}
+        </div>
       )}
 
       <div className="absolute bottom-6 left-0 right-0 flex items-center justify-center gap-6">
@@ -370,12 +419,14 @@ function Lightbox({
         >
           <Heart className={`w-5 h-5 ${fav ? 'fill-red-500 text-red-500' : ''}`} />
         </button>
-        <button
-          onClick={(e) => { e.stopPropagation(); handleDownload(); }}
-          className="w-12 h-12 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition-colors"
-        >
-          <Download className="w-5 h-5" />
-        </button>
+        {!photoWatermarked && (
+          <button
+            onClick={(e) => { e.stopPropagation(); handleDownload(); }}
+            className="w-12 h-12 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition-colors"
+          >
+            <Download className="w-5 h-5" />
+          </button>
+        )}
       </div>
 
       {photo.title && (

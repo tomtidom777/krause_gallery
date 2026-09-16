@@ -8,7 +8,6 @@ import { env } from '../env.js';
 import { requireAdmin } from '../auth.js';
 import { mapGallery, mapPhoto } from '../lib/serialize.js';
 import { ensureGalleryMediaFolder, deleteMediaFileIfLocal, deleteGalleryMediaFolder } from '../lib/media.js';
-import { deleteWatermarkCache } from '../lib/watermark.js';
 
 const GALLERY_SELECT = `
   SELECT g.*,
@@ -26,23 +25,11 @@ function isProtected(galleryId) {
   return !!db.prepare('SELECT 1 FROM gallery_secrets WHERE gallery_id = ?').get(galleryId);
 }
 
-function listPhotos(galleryId, { watermark = false } = {}) {
-  const photos = db
+function listPhotos(galleryId) {
+  return db
     .prepare('SELECT * FROM gallery_photos WHERE gallery_id = ? ORDER BY sort_order ASC')
     .all(galleryId)
     .map(mapPhoto);
-  if (!watermark) return photos;
-  // Point visitors at the watermark proxy instead of the raw file — the
-  // proxy itself falls back to the original URL for videos or if
-  // watermarking isn't actually configured (server/routes/watermark.js).
-  return photos.map((photo) => {
-    if (photo.media_type === 'video') return photo;
-    return {
-      ...photo,
-      preview_url: `/api/watermark/photo/${photo.id}?variant=preview`,
-      original_url: `/api/watermark/photo/${photo.id}?variant=original`,
-    };
-  });
 }
 
 // ---------------------------------------------------------------------------
@@ -66,7 +53,7 @@ publicGalleriesRouter.get('/galleries/:id/photos', (req, res) => {
   if (gallery.is_protected) {
     return res.status(401).json({ error: 'password_required' });
   }
-  res.json(listPhotos(gallery.id, { watermark: !!gallery.watermark_enabled }));
+  res.json(listPhotos(gallery.id));
 });
 
 publicGalleriesRouter.post('/galleries/:id/unlock', (req, res) => {
@@ -75,16 +62,15 @@ publicGalleriesRouter.post('/galleries/:id/unlock', (req, res) => {
   const secret = db
     .prepare('SELECT password_hash FROM gallery_secrets WHERE gallery_id = ?')
     .get(gallery.id);
-  const watermark = !!gallery.watermark_enabled;
   if (!secret) {
     // Not protected — behave like a normal fetch.
-    return res.json({ photos: listPhotos(gallery.id, { watermark }) });
+    return res.json({ photos: listPhotos(gallery.id) });
   }
   const password = String(req.body?.password ?? '');
   if (!password || !bcrypt.compareSync(password, secret.password_hash)) {
     return res.status(401).json({ error: 'invalid_password' });
   }
-  res.json({ photos: listPhotos(gallery.id, { watermark }) });
+  res.json({ photos: listPhotos(gallery.id) });
 });
 
 publicGalleriesRouter.get('/gallery-links/:token', (req, res) => {
@@ -117,15 +103,14 @@ adminGalleriesRouter.post('/galleries', (req, res) => {
     published = false,
     unlisted = false,
     drive_folder_id = null,
-    watermark_enabled = false,
   } = req.body ?? {};
   if (!name || !date) return res.status(400).json({ error: 'name und date sind erforderlich.' });
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
   db.prepare(
-    `INSERT INTO galleries (id, name, date, venue, description, cover_url, published, unlisted, drive_folder_id, watermark_enabled, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).run(id, name, date, venue, description, cover_url, published ? 1 : 0, unlisted ? 1 : 0, drive_folder_id || null, watermark_enabled ? 1 : 0, now, now);
+    `INSERT INTO galleries (id, name, date, venue, description, cover_url, published, unlisted, drive_folder_id, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(id, name, date, venue, description, cover_url, published ? 1 : 0, unlisted ? 1 : 0, drive_folder_id || null, now, now);
   res.status(201).json(mapGallery(getGalleryRow(id)));
 });
 
@@ -141,10 +126,9 @@ adminGalleriesRouter.put('/galleries/:id', (req, res) => {
     published = !!existing.published,
     unlisted = !!existing.unlisted,
     drive_folder_id = existing.drive_folder_id,
-    watermark_enabled = !!existing.watermark_enabled,
   } = req.body ?? {};
   db.prepare(
-    `UPDATE galleries SET name = ?, date = ?, venue = ?, description = ?, cover_url = ?, published = ?, unlisted = ?, drive_folder_id = ?, watermark_enabled = ?, updated_at = ?
+    `UPDATE galleries SET name = ?, date = ?, venue = ?, description = ?, cover_url = ?, published = ?, unlisted = ?, drive_folder_id = ?, updated_at = ?
      WHERE id = ?`,
   ).run(
     name,
@@ -155,7 +139,6 @@ adminGalleriesRouter.put('/galleries/:id', (req, res) => {
     published ? 1 : 0,
     unlisted ? 1 : 0,
     drive_folder_id || null,
-    watermark_enabled ? 1 : 0,
     new Date().toISOString(),
     req.params.id,
   );
@@ -164,13 +147,11 @@ adminGalleriesRouter.put('/galleries/:id', (req, res) => {
 
 adminGalleriesRouter.delete('/galleries/:id', (req, res) => {
   const gallery = getGalleryRow(req.params.id);
-  const photoIds = db.prepare('SELECT id FROM gallery_photos WHERE gallery_id = ?').all(req.params.id).map((p) => p.id);
   const result = db.prepare('DELETE FROM galleries WHERE id = ?').run(req.params.id);
   if (result.changes === 0) return res.status(404).json({ error: 'not_found' });
   // gallery_photos rows are gone via ON DELETE CASCADE; clean up the actual
   // uploaded files too so they don't pile up as orphans.
   deleteGalleryMediaFolder(gallery?.media_folder);
-  photoIds.forEach(deleteWatermarkCache);
   res.json({ ok: true });
 });
 
@@ -318,6 +299,7 @@ adminGalleriesRouter.post('/galleries/:id/photos', (req, res) => {
     video_url = null,
     media_type = 'photo',
     sort_order,
+    watermark_enabled = false,
   } = req.body ?? {};
   if (!preview_url || !original_url) {
     return res.status(400).json({ error: 'preview_url und original_url sind erforderlich.' });
@@ -327,8 +309,8 @@ adminGalleriesRouter.post('/galleries/:id/photos', (req, res) => {
     .get(gallery.id);
   const id = crypto.randomUUID();
   db.prepare(
-    `INSERT INTO gallery_photos (id, gallery_id, title, preview_url, original_url, sort_order, media_type, video_url, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO gallery_photos (id, gallery_id, title, preview_url, original_url, sort_order, media_type, video_url, watermark_enabled, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     id,
     gallery.id,
@@ -338,9 +320,20 @@ adminGalleriesRouter.post('/galleries/:id/photos', (req, res) => {
     Number.isFinite(sort_order) ? sort_order : maxOrderRow.max_order + 1,
     media_type,
     media_type === 'video' ? video_url || original_url : null,
+    watermark_enabled ? 1 : 0,
     new Date().toISOString(),
   );
   res.status(201).json(mapPhoto(db.prepare('SELECT * FROM gallery_photos WHERE id = ?').get(id)));
+});
+
+// Registered before the /:photoId route below so "watermark-all" isn't
+// swallowed by the :photoId param.
+adminGalleriesRouter.put('/galleries/:id/photos/watermark-all', (req, res) => {
+  const gallery = getGalleryRow(req.params.id);
+  if (!gallery) return res.status(404).json({ error: 'not_found' });
+  const enabled = req.body?.enabled ? 1 : 0;
+  db.prepare('UPDATE gallery_photos SET watermark_enabled = ? WHERE gallery_id = ?').run(enabled, gallery.id);
+  res.json({ ok: true, photos: listPhotos(gallery.id) });
 });
 
 adminGalleriesRouter.put('/galleries/:id/photos/:photoId', (req, res) => {
@@ -355,14 +348,12 @@ adminGalleriesRouter.put('/galleries/:id/photos/:photoId', (req, res) => {
     video_url = photo.video_url,
     media_type = photo.media_type,
     sort_order = photo.sort_order,
+    watermark_enabled = !!photo.watermark_enabled,
   } = req.body ?? {};
   db.prepare(
-    `UPDATE gallery_photos SET title = ?, preview_url = ?, original_url = ?, video_url = ?, media_type = ?, sort_order = ?
+    `UPDATE gallery_photos SET title = ?, preview_url = ?, original_url = ?, video_url = ?, media_type = ?, sort_order = ?, watermark_enabled = ?
      WHERE id = ?`,
-  ).run(title, preview_url, original_url, video_url, media_type, sort_order, photo.id);
-  if (preview_url !== photo.preview_url || original_url !== photo.original_url) {
-    deleteWatermarkCache(photo.id);
-  }
+  ).run(title, preview_url, original_url, video_url, media_type, sort_order, watermark_enabled ? 1 : 0, photo.id);
   res.json(mapPhoto(db.prepare('SELECT * FROM gallery_photos WHERE id = ?').get(photo.id)));
 });
 
@@ -380,7 +371,6 @@ adminGalleriesRouter.delete('/galleries/:id/photos/:photoId', (req, res) => {
   if (photo) {
     deleteMediaFileIfLocal(photo.preview_url);
     deleteMediaFileIfLocal(photo.original_url);
-    deleteWatermarkCache(photo.id);
   }
   res.json({ ok: true });
 });

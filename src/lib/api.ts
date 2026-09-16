@@ -56,7 +56,6 @@ export type Gallery = {
   unlisted: boolean;
   drive_folder_id: string | null;
   media_folder: string | null;
-  watermark_enabled: boolean;
   created_at: string;
   updated_at: string;
   protected: boolean;
@@ -73,6 +72,7 @@ export type GalleryPhoto = {
   sort_order: number;
   media_type: string;
   video_url: string | null;
+  watermark_enabled: boolean;
   created_at: string;
 };
 
@@ -90,6 +90,7 @@ export type PortfolioImage = {
   sort_order: number;
   media_type: string;
   video_url: string | null;
+  watermark_enabled: boolean;
   created_at: string;
 };
 
@@ -111,6 +112,7 @@ export type SiteSettings = {
   watermark_mode: 'none' | 'image' | 'text';
   watermark_text: string;
   watermark_image_url: string;
+  watermark_opacity: number;
   updated_at: string;
 };
 
@@ -150,6 +152,8 @@ export const adminGalleriesApi = {
   updatePhoto: (id: string, photoId: string, payload: Partial<GalleryPhoto>) =>
     put<GalleryPhoto>(`/admin/galleries/${id}/photos/${photoId}`, payload),
   removePhoto: (id: string, photoId: string) => del<{ ok: true }>(`/admin/galleries/${id}/photos/${photoId}`),
+  setPhotosWatermark: (id: string, enabled: boolean) =>
+    put<{ ok: true; photos: GalleryPhoto[] }>(`/admin/galleries/${id}/photos/watermark-all`, { enabled }),
   syncFromDrive: (id: string, folderId: string) =>
     get<{ total: number; inserted: number; skipped: number }>(
       `/admin/drive/sync?folder_id=${encodeURIComponent(folderId)}&gallery_id=${encodeURIComponent(id)}`,
@@ -185,6 +189,8 @@ export const adminPortfolioApi = {
   updateImage: (id: string, payload: Partial<PortfolioImage>) =>
     put<PortfolioImage>(`/admin/portfolio/images/${id}`, payload),
   removeImage: (id: string) => del<{ ok: true }>(`/admin/portfolio/images/${id}`),
+  setAllWatermark: (enabled: boolean) =>
+    put<{ ok: true; images: PortfolioImage[] }>('/admin/portfolio/images/watermark-all', { enabled }),
 };
 
 // ---------------------------------------------------------------------------

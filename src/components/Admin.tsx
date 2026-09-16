@@ -354,11 +354,6 @@ function GalleryRow({
                 <EyeOff className="w-3.5 h-3.5 text-stone-400 flex-shrink-0" />
               </span>
             )}
-            {gallery.watermark_enabled && (
-              <span title="Wasserzeichen aktiv">
-                <Stamp className="w-3.5 h-3.5 text-stone-400 flex-shrink-0" />
-              </span>
-            )}
           </div>
           <p className="text-xs text-stone-400 mt-0.5">
             {formatDate(gallery.date)} · {gallery.venue} · {gallery.photo_count ?? '—'} Fotos
