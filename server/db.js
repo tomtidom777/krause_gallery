@@ -44,6 +44,7 @@ ensureColumn('site_settings', 'watermark_image_url', "TEXT NOT NULL DEFAULT ''")
 ensureColumn('site_settings', 'watermark_opacity', "REAL NOT NULL DEFAULT 0.5");
 ensureColumn('site_settings', 'watermark_position', "TEXT NOT NULL DEFAULT 'bottom-right'");
 ensureColumn('site_settings', 'watermark_size', "REAL NOT NULL DEFAULT 15");
+ensureColumn('site_settings', 'drive_cache_quota_mb', "INTEGER NOT NULL DEFAULT 5120");
 ensureColumn('portfolio_images', 'watermark_enabled', "INTEGER NOT NULL DEFAULT 0");
 ensureColumn('gallery_photos', 'watermark_enabled', "INTEGER NOT NULL DEFAULT 0");
 

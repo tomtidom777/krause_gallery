@@ -72,6 +72,7 @@ CREATE TABLE IF NOT EXISTS site_settings (
   watermark_opacity REAL NOT NULL DEFAULT 0.5,
   watermark_position TEXT NOT NULL DEFAULT 'bottom-right',
   watermark_size REAL NOT NULL DEFAULT 15,
+  drive_cache_quota_mb INTEGER NOT NULL DEFAULT 5120,
   updated_at TEXT NOT NULL
 );
 

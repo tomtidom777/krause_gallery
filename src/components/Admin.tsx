@@ -8,6 +8,7 @@ import { AdminPortfolio } from '@/components/AdminPortfolio';
 import { AdminGalleryModal } from '@/components/AdminGalleryModal';
 import { AdminSiteSettings } from '@/components/AdminSiteSettings';
 import { AdminWatermark } from '@/components/AdminWatermark';
+import { AdminDriveCache } from '@/components/AdminDriveCache';
 import { CoverBanner } from '@/components/CoverBanner';
 import { Lock, EyeOff, LogOut, LayoutGrid, Briefcase, Eye, HardDrive, RefreshCw, Home, Link2, Copy, Check, Stamp } from 'lucide-react';
 
@@ -241,6 +242,7 @@ export function Admin({
                 </button>
               </div>
             </div>
+            <AdminDriveCache />
           </div>
         )}
       </main>

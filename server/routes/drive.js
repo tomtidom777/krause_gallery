@@ -4,6 +4,7 @@ import { db } from '../db.js';
 import { env } from '../env.js';
 import { requireAdmin } from '../auth.js';
 import { driveConnected, disconnectDrive, getValidAccessToken, saveTokens } from '../lib/drive.js';
+import { readCachedIfExists, writeCached, getCacheStatus, clearCache } from '../lib/driveCache.js';
 
 function requireGoogleConfig(res) {
   if (!env.googleClientId || !env.googleClientSecret) {
@@ -26,12 +27,27 @@ function redirectUriFor(req) {
 export const publicDriveRouter = express.Router();
 
 publicDriveRouter.get('/drive/image', async (req, res) => {
-  const accessToken = await getValidAccessToken();
-  if (!accessToken) return res.status(401).send('Drive not connected');
-
   const fileId = req.query.file_id;
   const size = req.query.size ?? 'full';
   if (!fileId) return res.status(400).send('Missing file_id');
+
+  // Only full-resolution images (lightbox/download) are cached — thumbnails
+  // are small and already served from Drive's own CDN.
+  if (size !== 'thumbnail') {
+    try {
+      const cached = readCachedIfExists(fileId);
+      if (cached) {
+        res.set('Content-Type', cached.contentType);
+        res.set('Cache-Control', 'public, max-age=86400');
+        return res.send(cached.buffer);
+      }
+    } catch {
+      /* fall through to live fetch on any cache-read problem */
+    }
+  }
+
+  const accessToken = await getValidAccessToken();
+  if (!accessToken) return res.status(401).send('Drive not connected');
 
   let imageUrl;
   const fetchHeaders = {};
@@ -45,10 +61,20 @@ publicDriveRouter.get('/drive/image', async (req, res) => {
   const imgRes = await fetch(imageUrl, { headers: fetchHeaders });
   if (!imgRes.ok) return res.status(imgRes.status).send('Image not found');
 
-  res.set('Content-Type', imgRes.headers.get('content-type') ?? 'image/jpeg');
-  res.set('Cache-Control', 'public, max-age=86400');
+  const contentType = imgRes.headers.get('content-type') ?? 'image/jpeg';
   const buf = Buffer.from(await imgRes.arrayBuffer());
+
+  res.set('Content-Type', contentType);
+  res.set('Cache-Control', 'public, max-age=86400');
   res.send(buf);
+
+  if (size !== 'thumbnail') {
+    try {
+      writeCached(fileId, buf, contentType);
+    } catch (err) {
+      console.error('Drive-Cache: Schreiben fehlgeschlagen:', err);
+    }
+  }
 });
 
 // ---------------------------------------------------------------------------
@@ -60,6 +86,15 @@ adminDriveRouter.use(requireAdmin);
 
 adminDriveRouter.get('/drive/status', (_req, res) => {
   res.json({ connected: driveConnected() });
+});
+
+adminDriveRouter.get('/drive/cache-status', (_req, res) => {
+  res.json(getCacheStatus());
+});
+
+adminDriveRouter.delete('/drive/cache', (_req, res) => {
+  clearCache();
+  res.json({ ok: true });
 });
 
 // Powers the native Google Picker popup in the browser (src/lib/googleDrivePicker.ts):

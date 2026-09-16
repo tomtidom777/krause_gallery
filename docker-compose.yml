@@ -14,6 +14,7 @@ services:
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       GOOGLE_API_KEY: ${GOOGLE_API_KEY:-}
       MEDIA_DIR: /app/media
+      DRIVE_CACHE_DIR: /app/drive-cache
       PORT: 3000
     volumes:
       # Persists the SQLite database, its automatic backups
@@ -27,3 +28,9 @@ services:
       # on (a big disk, a NAS mount, ...) via MEDIA_HOST_DIR in .env;
       # defaults to a "media" folder next to this file.
       - ${MEDIA_HOST_DIR:-./media}:/app/media
+      # Local cache of full-resolution Google Drive images (bounded by the
+      # quota set in Admin -> Google Drive, LRU-evicted). Safe to point at
+      # a fast/scratch disk, or to just delete — it rebuilds itself from
+      # Drive automatically. Defaults to a "drive-cache" folder next to
+      # this file; override via DRIVE_CACHE_HOST_DIR in .env.
+      - ${DRIVE_CACHE_HOST_DIR:-./drive-cache}:/app/drive-cache

@@ -135,6 +135,23 @@ automatically falls back to a classic dropdown-based folder/file list
 import still works without `GOOGLE_API_KEY` at all, just with a plainer
 UI and no arbitrary-depth folder browsing.
 
+### Local cache of Drive originals
+Full-resolution Drive images (the "original" size used for lightbox
+viewing/downloads — not thumbnails, which stay uncached and come straight
+from Drive's own CDN) are cached to disk on first view
+(`server/lib/driveCache.js`, wired into the `/api/drive/image` proxy in
+`server/routes/drive.js`). This is what actually makes lightbox
+viewing/repeat downloads fast and reliable, since Drive's API itself can be
+slow and rate-limited. Bounded by a configurable quota
+(`site_settings.drive_cache_quota_mb`, editable as a GB slider in the
+admin's "Google Drive" tab, `AdminDriveCache.tsx`) and enforced via LRU
+eviction — each cached file's mtime is bumped on every read, so adding a
+new file past the quota evicts the least-recently-used ones first. Purely
+a cache: safe to clear (a button for that is right there in the admin UI)
+or delete the whole folder, it rebuilds itself from Drive automatically.
+Lives at `data/drive-cache/` by default; in Docker it's its own mountable
+volume via `DRIVE_CACHE_HOST_DIR` (`.env`), same pattern as `MEDIA_HOST_DIR`.
+
 ## Watermarking (optional)
 The admin area's "Wasserzeichen" tab configures one watermark globally —
 either an uploaded image (ideally a transparent PNG logo/signature) or a
