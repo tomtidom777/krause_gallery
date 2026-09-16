@@ -29,6 +29,22 @@ if exist ".git" (
   echo [INFO] Es existiert bereits ein Git-Repository in diesem Ordner.
   echo        Ueberspringe das Klonen und aktualisiere stattdessen ^(git pull^) ...
   echo.
+
+  REM package-lock.json wird von npm auf Windows manchmal leicht anders
+  REM geschrieben als in diesem Repo eingecheckt, z.B. wegen plattform-
+  REM spezifischer optionaler Pakete. Das ist eine reine Build-Datei -
+  REM npm install erzeugt sie beim naechsten Start ohnehin neu - deshalb
+  REM wird eine rein lokale Aenderung daran verworfen, statt "git pull"
+  REM daran scheitern zu lassen. Echte, eigene Aenderungen an anderen
+  REM Dateien bleiben unberuehrt.
+  git diff --quiet -- package-lock.json 2>nul
+  if errorlevel 1 (
+    echo [INFO] package-lock.json wurde lokal veraendert ^(typischerweise durch npm install^)
+    echo        - wird zurueckgesetzt, damit der Pull nicht daran scheitert ...
+    git checkout -- package-lock.json
+    echo.
+  )
+
   git pull
   if errorlevel 1 goto :fail
   goto :done
