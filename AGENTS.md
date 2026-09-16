@@ -65,10 +65,19 @@ schema is created automatically on first start (`server/db/schema.sql`),
 and any columns added by later versions are migrated in automatically
 (`ensureColumn` in `server/db.js`).
 
+Every server start also copies the existing `gallery.db` (if any) to
+`data/backups/gallery-<timestamp>-<uuid>.db` **before** running the schema/
+migrations (`server/lib/backup.js`) — a cheap safety net so a bad deploy
+can be rolled back by hand. Throttled to at most once per 10 minutes (so
+restarting the dev server repeatedly doesn't spam backups) and keeps only
+the most recent 20 automatically.
+
 Cover images uploaded from the admin's own PC are stored as plain files
 under `data/uploads/` and served publicly at `/uploads/<file>`
 (`server/routes/uploads.js`). Back up the whole `data/` directory (not just
-`gallery.db`) to back up the whole site.
+`gallery.db`) to back up the whole site. In Docker, point `DATA_HOST_DIR`
+(docker-compose.yml) at whatever host path/disk should hold it — defaults
+to a `data` folder next to `docker-compose.yml`.
 
 Gallery photos/videos uploaded from the admin's PC (parallel to, and mixed
 freely with, Google Drive-sourced media in the same gallery) live under a
@@ -129,29 +138,33 @@ UI and no arbitrary-depth folder browsing.
 ## Watermarking (optional)
 The admin area's "Wasserzeichen" tab configures one watermark globally —
 either an uploaded image (ideally a transparent PNG logo/signature) or a
-line of text — that gets composited (real pixels, not a CSS overlay) onto
-photos. Whether it's actually applied is a **per-gallery** on/off toggle in
-the gallery's edit dialog ("Wasserzeichen auf alle Fotos dieser Galerie
-anwenden"), so different galleries can opt in or out independently.
+line of text — plus a transparency/opacity level. It's a **CSS overlay**
+(`src/components/WatermarkOverlay.tsx`), not baked into the file: nothing
+on the server touches the image bytes, so there's no image processing
+dependency and no cache to manage.
 
-- Compositing runs server-side via `jimp` (pure JS, no native deps —
-  `server/lib/watermark.js`), placed bottom-right, semi-transparent, sized
-  proportionally to the photo.
-- Works the same regardless of where a photo actually lives — a local
-  upload, a Google Drive proxy URL, or an arbitrary external URL a photo
-  was added with manually (`server/lib/imageSource.js` fetches the source
-  bytes in each case).
-- Results are cached to disk (`data/watermark-cache/`) keyed by the photo,
-  its source URL and the current watermark config, so a photo is only
-  processed once; changing the global watermark or a photo's source
-  invalidates the old cache entries automatically. Cache files are cleaned
-  up when their photo or gallery is deleted.
-- Only applies to photos — videos are served unmodified (compositing
-  frame-by-frame is out of scope).
-- Public photo endpoints (`server/routes/galleries.js`) point visitors at
-  `/api/watermark/photo/:id` instead of the raw URL when a gallery's
-  watermark is on; the endpoint itself falls back to the original URL for
-  videos or if no watermark is actually configured yet.
+Watermarking is **per-photo**, both in galleries (`gallery_photos.watermark_enabled`)
+and in the portfolio (`portfolio_images.watermark_enabled`) — there's no
+gallery-wide or collection-wide flag. Each is toggled individually (a small
+stamp-icon button per photo in `AdminPhotos.tsx`/`AdminPortfolio.tsx`),
+plus "Alle"/"Keine" buttons in both admin lists to set it on every
+item at once (`PUT .../watermark-all` endpoints in
+`server/routes/galleries.js` and `server/routes/portfolio.js`).
+
+- Because the overlay doesn't touch the file, the un-marked original is
+  still reachable at its real URL — so wherever a photo is watermarked,
+  downloading is also blocked *for that photo*: it's excluded from the
+  ZIP/"Alle herunterladen" download (with a note saying how many were
+  skipped), its single-photo lightbox download button is hidden
+  (`GalleryView.tsx`), a favorited watermarked photo is skipped in the
+  favorites bulk download (`FavoritesView.tsx`, `favorites.ts`'s
+  `watermarked` flag), and right-click/drag-out is disabled on the
+  `<img>` itself. This is a basic deterrent for casual downloading, not
+  real DRM — the raw URL is still technically reachable (e.g. via browser
+  dev tools), same as any web watermark; there's an (i) tooltip next to
+  the "Wasserzeichen" admin heading explaining this.
+- Only applies to photos — videos are left alone entirely (no overlay, no
+  download blocking), since it wouldn't protect anything meaningful there.
 
 ## Notes
 - The app uses hash-based routing (`#admin`, `#portfolio`, `#galleries`, `#about`).

@@ -13,7 +13,6 @@ CREATE TABLE IF NOT EXISTS galleries (
   unlisted INTEGER NOT NULL DEFAULT 0,
   drive_folder_id TEXT,
   media_folder TEXT,
-  watermark_enabled INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
@@ -33,6 +32,7 @@ CREATE TABLE IF NOT EXISTS gallery_photos (
   sort_order INTEGER NOT NULL DEFAULT 0,
   media_type TEXT NOT NULL DEFAULT 'photo',
   video_url TEXT,
+  watermark_enabled INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_gallery_photos_gallery ON gallery_photos(gallery_id);
@@ -52,6 +52,7 @@ CREATE TABLE IF NOT EXISTS portfolio_images (
   sort_order INTEGER NOT NULL DEFAULT 0,
   media_type TEXT NOT NULL DEFAULT 'photo',
   video_url TEXT,
+  watermark_enabled INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL
 );
 
@@ -68,6 +69,7 @@ CREATE TABLE IF NOT EXISTS site_settings (
   watermark_mode TEXT NOT NULL DEFAULT 'none',
   watermark_text TEXT NOT NULL DEFAULT '',
   watermark_image_url TEXT NOT NULL DEFAULT '',
+  watermark_opacity REAL NOT NULL DEFAULT 0.5,
   updated_at TEXT NOT NULL
 );
 

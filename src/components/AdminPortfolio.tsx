@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { portfolioApi, adminPortfolioApi, driveApi, uploadsApi } from '@/lib/api';
 import type { PortfolioImage, PortfolioSettings } from '@/lib/api';
-import { Plus, Trash2, ArrowUp, ArrowDown, Save, Video, Image, HardDrive, Upload } from 'lucide-react';
+import { Plus, Trash2, ArrowUp, ArrowDown, Save, Video, Image, HardDrive, Upload, Stamp } from 'lucide-react';
 import { openMediaPicker } from '@/lib/googleDrivePicker';
 import { DriveFolderPicker } from '@/components/DriveFolderPicker';
 
@@ -82,6 +82,16 @@ export function AdminPortfolio() {
   const refreshImages = async () => {
     const { images } = await portfolioApi.get();
     setImages(images);
+  };
+
+  const toggleWatermark = async (img: PortfolioImage) => {
+    await adminPortfolioApi.updateImage(img.id, { watermark_enabled: !img.watermark_enabled });
+    refreshImages();
+  };
+
+  const setAllWatermark = async (enabled: boolean) => {
+    await adminPortfolioApi.setAllWatermark(enabled);
+    refreshImages();
   };
 
   const pickFromDrive = async () => {
@@ -268,7 +278,21 @@ export function AdminPortfolio() {
 
       {/* Image list */}
       <div>
-        <h2 className="text-sm font-medium text-stone-200 tracking-wide uppercase mb-4">Portfolio-Einträge</h2>
+        <div className="flex items-center justify-between mb-4">
+          <h2 className="text-sm font-medium text-stone-200 tracking-wide uppercase">Portfolio-Einträge</h2>
+          {images.length > 0 && (
+            <div className="flex items-center gap-2 text-xs text-stone-400">
+              <Stamp className="w-3.5 h-3.5" />
+              <span>Wasserzeichen:</span>
+              <button onClick={() => setAllWatermark(true)} className="px-2 py-1 rounded border border-white/10 hover:bg-white/5 transition-colors">
+                Alle
+              </button>
+              <button onClick={() => setAllWatermark(false)} className="px-2 py-1 rounded border border-white/10 hover:bg-white/5 transition-colors">
+                Keine
+              </button>
+            </div>
+          )}
+        </div>
         {images.length === 0 ? (
           <p className="text-stone-500 text-sm">Keine Portfolio-Einträge vorhanden.</p>
         ) : (
@@ -284,6 +308,15 @@ export function AdminPortfolio() {
                   <p className="text-xs text-stone-500 truncate">{img.description}</p>
                 </div>
                 <div className="flex items-center gap-1">
+                  <button
+                    onClick={() => toggleWatermark(img)}
+                    title="Wasserzeichen für dieses Bild"
+                    className={`w-8 h-8 rounded flex items-center justify-center transition-colors ${
+                      img.watermark_enabled ? 'text-amber-400 bg-amber-400/10' : 'text-stone-500 hover:bg-white/5'
+                    }`}
+                  >
+                    <Stamp className="w-4 h-4" />
+                  </button>
                   <button onClick={() => moveImage(img, 'up')} disabled={idx === 0} className="w-8 h-8 rounded flex items-center justify-center text-stone-400 hover:bg-white/5 disabled:opacity-30 transition-colors">
                     <ArrowUp className="w-4 h-4" />
                   </button>

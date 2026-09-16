@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
-import { adminGalleriesApi, driveApi, siteSettingsApi } from '@/lib/api';
+import { useState } from 'react';
+import { adminGalleriesApi, driveApi } from '@/lib/api';
 import type { Gallery, DriveFolder } from '@/lib/api';
-import { X, Lock, Unlock, HardDrive, FolderOpen, RefreshCw, EyeOff, Stamp } from 'lucide-react';
+import { X, Lock, Unlock, HardDrive, FolderOpen, RefreshCw, EyeOff } from 'lucide-react';
 import { CoverImagePicker } from '@/components/CoverImagePicker';
 import { openFolderPicker } from '@/lib/googleDrivePicker';
 
@@ -22,15 +22,6 @@ export function AdminGalleryModal({
   const [coverUrl, setCoverUrl] = useState(gallery?.cover_url ?? '');
   const [published, setPublished] = useState(gallery?.published ?? false);
   const [unlisted, setUnlisted] = useState(gallery?.unlisted ?? false);
-  const [watermarkEnabled, setWatermarkEnabled] = useState(gallery?.watermark_enabled ?? false);
-  const [watermarkConfigured, setWatermarkConfigured] = useState(true);
-
-  useEffect(() => {
-    siteSettingsApi
-      .get()
-      .then((s) => setWatermarkConfigured(!!s && s.watermark_mode !== 'none'))
-      .catch(() => setWatermarkConfigured(true));
-  }, []);
   const [driveFolderId, setDriveFolderId] = useState(gallery?.drive_folder_id ?? '');
   const [driveFolderName, setDriveFolderName] = useState('');
   const [password, setPassword] = useState('');
@@ -108,7 +99,6 @@ export function AdminGalleryModal({
         published,
         unlisted,
         drive_folder_id: driveFolderId || null,
-        watermark_enabled: watermarkEnabled,
       };
 
       const saved = isEdit
@@ -310,21 +300,6 @@ export function AdminGalleryModal({
               <EyeOff className="w-3.5 h-3.5 flex-shrink-0" />
               Privat teilen — nicht in der Galerie-Übersicht, nur per Link erreichbar
             </label>
-            <label className="flex items-center gap-2 text-sm text-stone-200 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={watermarkEnabled}
-                onChange={(e) => setWatermarkEnabled(e.target.checked)}
-                className="accent-stone-400"
-              />
-              <Stamp className="w-3.5 h-3.5 flex-shrink-0" />
-              Wasserzeichen auf alle Fotos dieser Galerie anwenden
-            </label>
-            {watermarkEnabled && !watermarkConfigured && (
-              <p className="text-xs text-amber-400 pl-6">
-                Es ist noch kein Wasserzeichen konfiguriert — im Admin-Tab „Wasserzeichen" ein Bild oder einen Text hinterlegen.
-              </p>
-            )}
           </div>
 
           {error && <p className="text-sm text-red-400">{error}</p>}

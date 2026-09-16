@@ -14,7 +14,6 @@ export function mapGallery(row) {
     unlisted: !!row.unlisted,
     drive_folder_id: row.drive_folder_id,
     media_folder: row.media_folder ?? null,
-    watermark_enabled: !!row.watermark_enabled,
     created_at: row.created_at,
     updated_at: row.updated_at,
     protected: !!row.is_protected,
@@ -34,6 +33,7 @@ export function mapPhoto(row) {
     sort_order: row.sort_order,
     media_type: row.media_type,
     video_url: row.video_url,
+    watermark_enabled: !!row.watermark_enabled,
     created_at: row.created_at,
   };
 }
@@ -48,6 +48,7 @@ export function mapPortfolioImage(row) {
     sort_order: row.sort_order,
     media_type: row.media_type,
     video_url: row.video_url,
+    watermark_enabled: !!row.watermark_enabled,
     created_at: row.created_at,
   };
 }
@@ -76,6 +77,7 @@ export function mapSiteSettings(row) {
     watermark_mode: row.watermark_mode ?? 'none',
     watermark_text: row.watermark_text ?? '',
     watermark_image_url: row.watermark_image_url ?? '',
+    watermark_opacity: row.watermark_opacity ?? 0.5,
     updated_at: row.updated_at,
   };
 }

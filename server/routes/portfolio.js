@@ -34,13 +34,21 @@ adminPortfolioRouter.put('/portfolio/settings', (req, res) => {
 });
 
 adminPortfolioRouter.post('/portfolio/images', (req, res) => {
-  const { title = '', description = '', image_url, video_url = null, media_type = 'photo', sort_order } = req.body ?? {};
+  const {
+    title = '',
+    description = '',
+    image_url,
+    video_url = null,
+    media_type = 'photo',
+    sort_order,
+    watermark_enabled = false,
+  } = req.body ?? {};
   if (!image_url) return res.status(400).json({ error: 'image_url ist erforderlich.' });
   const maxOrderRow = db.prepare('SELECT COALESCE(MAX(sort_order), 0) AS max_order FROM portfolio_images').get();
   const id = crypto.randomUUID();
   db.prepare(
-    `INSERT INTO portfolio_images (id, title, description, image_url, sort_order, media_type, video_url, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO portfolio_images (id, title, description, image_url, sort_order, media_type, video_url, watermark_enabled, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     id,
     title,
@@ -49,9 +57,18 @@ adminPortfolioRouter.post('/portfolio/images', (req, res) => {
     Number.isFinite(sort_order) ? sort_order : maxOrderRow.max_order + 1,
     media_type,
     media_type === 'video' ? video_url || image_url : null,
+    watermark_enabled ? 1 : 0,
     new Date().toISOString(),
   );
   res.status(201).json(mapPortfolioImage(db.prepare('SELECT * FROM portfolio_images WHERE id = ?').get(id)));
+});
+
+// Registered before the /:id route below so "watermark-all" isn't swallowed
+// by the :id param.
+adminPortfolioRouter.put('/portfolio/images/watermark-all', (req, res) => {
+  const enabled = req.body?.enabled ? 1 : 0;
+  db.prepare('UPDATE portfolio_images SET watermark_enabled = ?').run(enabled);
+  res.json({ ok: true, images: listImages() });
 });
 
 adminPortfolioRouter.put('/portfolio/images/:id', (req, res) => {
@@ -64,11 +81,12 @@ adminPortfolioRouter.put('/portfolio/images/:id', (req, res) => {
     video_url = image.video_url,
     media_type = image.media_type,
     sort_order = image.sort_order,
+    watermark_enabled = !!image.watermark_enabled,
   } = req.body ?? {};
   db.prepare(
-    `UPDATE portfolio_images SET title = ?, description = ?, image_url = ?, video_url = ?, media_type = ?, sort_order = ?
+    `UPDATE portfolio_images SET title = ?, description = ?, image_url = ?, video_url = ?, media_type = ?, sort_order = ?, watermark_enabled = ?
      WHERE id = ?`,
-  ).run(title, description, image_url, video_url, media_type, sort_order, image.id);
+  ).run(title, description, image_url, video_url, media_type, sort_order, watermark_enabled ? 1 : 0, image.id);
   res.json(mapPortfolioImage(db.prepare('SELECT * FROM portfolio_images WHERE id = ?').get(image.id)));
 });
 

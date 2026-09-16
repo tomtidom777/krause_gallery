@@ -1,7 +1,13 @@
 import { useEffect, useState } from 'react';
 import { siteSettingsApi, uploadsApi } from '@/lib/api';
 import type { SiteSettings } from '@/lib/api';
-import { Image as ImageIcon, Type, Ban, Upload } from 'lucide-react';
+import { Image as ImageIcon, Type, Ban, Upload, Info } from 'lucide-react';
+
+const PROTECTION_DISCLAIMER =
+  'Wichtig zu wissen: Das ist ein einfacher Schutz auf Browser-Ebene, keine echte DRM-Lösung. Es hält normale ' +
+  'Nutzer ab, aber technisch versierte Besucher könnten die Bild-URL trotzdem z. B. über die Entwicklertools/' +
+  'Netzwerk-Tab finden, oder einfach einen Screenshot machen — das lässt sich im Web grundsätzlich nie zu 100 % ' +
+  'verhindern.';
 
 type Mode = SiteSettings['watermark_mode'];
 
@@ -9,6 +15,7 @@ export function AdminWatermark() {
   const [mode, setMode] = useState<Mode>('none');
   const [text, setText] = useState('');
   const [imageUrl, setImageUrl] = useState('');
+  const [opacity, setOpacity] = useState(0.5);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -23,6 +30,7 @@ export function AdminWatermark() {
         setMode(s.watermark_mode);
         setText(s.watermark_text);
         setImageUrl(s.watermark_image_url);
+        setOpacity(s.watermark_opacity ?? 0.5);
       })
       .catch(() => { /* ignore */ })
       .finally(() => setLoading(false));
@@ -50,6 +58,7 @@ export function AdminWatermark() {
         watermark_mode: mode,
         watermark_text: text,
         watermark_image_url: imageUrl,
+        watermark_opacity: opacity,
       });
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
@@ -65,11 +74,17 @@ export function AdminWatermark() {
 
   return (
     <div className="max-w-2xl">
-      <h1 className="text-2xl font-light tracking-tight mb-2">Wasserzeichen</h1>
+      <div className="flex items-center gap-2 mb-2">
+        <h1 className="text-2xl font-light tracking-tight">Wasserzeichen</h1>
+        <span title={PROTECTION_DISCLAIMER} className="cursor-help text-stone-500 hover:text-stone-300 transition-colors">
+          <Info className="w-4 h-4" />
+        </span>
+      </div>
       <p className="text-sm text-stone-400 mb-6 leading-relaxed">
-        Ein Wasserzeichen wird direkt in die Bilddatei eingerechnet (nicht nur eine Overlay-Optik) und
-        gilt für alle Galerien, bei denen es in den Galerie-Einstellungen aktiviert ist. Videos werden
-        nicht mit einem Wasserzeichen versehen.
+        Das Wasserzeichen wird als Overlay über den Fotos angezeigt und gilt für alle Galerien, bei denen
+        es in den Galerie-Einstellungen aktiviert ist. Bei aktivem Wasserzeichen wird der Bilddownload für
+        diese Galerie zusätzlich gesperrt (Rechtsklick, Download-Buttons), damit nicht einfach das
+        unmarkierte Original heruntergeladen werden kann. Videos erhalten kein Wasserzeichen.
       </p>
 
       <div className="bg-white/[0.02] border border-white/10 rounded-xl p-6 space-y-5">
@@ -116,7 +131,28 @@ export function AdminWatermark() {
               className="modal-input"
             />
             <p className="text-xs text-stone-500">
-              Wird unten rechts, halbtransparent, auf jedes Foto gesetzt.
+              Wird unten rechts auf jedes Foto gesetzt.
+            </p>
+          </div>
+        )}
+
+        {mode !== 'none' && (
+          <div className="space-y-2">
+            <label className="text-xs text-stone-400 tracking-wide uppercase flex items-center justify-between">
+              <span>Transparenz</span>
+              <span className="text-stone-300 normal-case">{Math.round(opacity * 100)} %</span>
+            </label>
+            <input
+              type="range"
+              min={5}
+              max={100}
+              step={5}
+              value={Math.round(opacity * 100)}
+              onChange={(e) => setOpacity(Number(e.target.value) / 100)}
+              className="w-full accent-stone-300"
+            />
+            <p className="text-xs text-stone-500">
+              Niedrigere Werte = dezenter, höhere Werte = deutlicher sichtbar.
             </p>
           </div>
         )}

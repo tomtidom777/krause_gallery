@@ -21,7 +21,6 @@
     "cookie-parser": "^1.4.7",
     "dotenv": "^16.4.5",
     "express": "^4.19.2",
-    "jimp": "^1.6.1",
     "jsonwebtoken": "^9.0.2",
     "jszip": "^3.10.2",
     "lucide-react": "^0.446.0",

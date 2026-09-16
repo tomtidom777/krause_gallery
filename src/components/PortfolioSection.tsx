@@ -1,12 +1,15 @@
 import { useEffect, useState } from 'react';
-import { portfolioApi } from '@/lib/api';
-import type { PortfolioImage, PortfolioSettings } from '@/lib/api';
+import { portfolioApi, siteSettingsApi } from '@/lib/api';
+import type { PortfolioImage, PortfolioSettings, SiteSettings } from '@/lib/api';
 import { Video } from 'lucide-react';
+import { WatermarkOverlay } from '@/components/WatermarkOverlay';
+import { isWatermarkConfigured } from '@/lib/watermark';
 
 export function PortfolioSection() {
   const [settings, setSettings] = useState<PortfolioSettings | null>(null);
   const [images, setImages] = useState<PortfolioImage[]>([]);
   const [loading, setLoading] = useState(true);
+  const [siteSettings, setSiteSettings] = useState<SiteSettings | null>(null);
 
   useEffect(() => {
     portfolioApi.get().then(({ settings, images }) => {
@@ -14,7 +17,10 @@ export function PortfolioSection() {
       setImages(images);
       setLoading(false);
     });
+    siteSettingsApi.get().then(setSiteSettings).catch(() => setSiteSettings(null));
   }, []);
+
+  const watermarkReady = isWatermarkConfigured(siteSettings);
 
   if (loading) {
     return (
@@ -44,7 +50,9 @@ export function PortfolioSection() {
         <p className="text-stone-500 text-sm">Das Portfolio ist noch leer.</p>
       ) : (
         <div className="columns-1 md:columns-2 lg:columns-3 gap-6 space-y-6">
-          {images.map((img) => (
+          {images.map((img) => {
+            const watermarked = img.watermark_enabled && img.media_type !== 'video' && watermarkReady;
+            return (
             <figure key={img.id} className="break-inside-avoid mb-6 group">
               <div className="overflow-hidden rounded-lg relative">
                 {img.media_type === 'video' && img.video_url ? (
@@ -59,9 +67,12 @@ export function PortfolioSection() {
                     src={img.image_url}
                     alt={img.title}
                     loading="lazy"
+                    onContextMenu={watermarked ? (e) => e.preventDefault() : undefined}
+                    draggable={!watermarked}
                     className="w-full object-cover transition-transform duration-700 group-hover:scale-[1.03]"
                   />
                 )}
+                {watermarked && siteSettings && <WatermarkOverlay settings={siteSettings} size="sm" />}
                 {img.media_type === 'video' && (
                   <div className="absolute top-3 right-3">
                     <div className="bg-black/60 backdrop-blur-sm px-2 py-1 rounded-full">
@@ -77,7 +88,8 @@ export function PortfolioSection() {
                 </figcaption>
               )}
             </figure>
-          ))}
+            );
+          })}
         </div>
       )}
     </section>

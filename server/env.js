@@ -26,12 +26,6 @@ const mediaDir = process.env.MEDIA_DIR
   : path.join(dataDir, 'media');
 fs.mkdirSync(mediaDir, { recursive: true });
 
-// Cache for watermarked image variants (server/lib/watermark.js) — derived,
-// disposable output, regenerated on demand, so it lives under dataDir
-// rather than mediaDir.
-const watermarkCacheDir = path.join(dataDir, 'watermark-cache');
-fs.mkdirSync(watermarkCacheDir, { recursive: true });
-
 const dbPath = process.env.DB_PATH
   ? path.resolve(process.env.DB_PATH)
   : path.join(dataDir, 'gallery.db');
@@ -70,7 +64,6 @@ export const env = {
   dataDir,
   uploadsDir,
   mediaDir,
-  watermarkCacheDir,
   dbPath,
   adminUsername: ADMIN_USERNAME,
   adminPassword: ADMIN_PASSWORD,

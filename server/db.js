@@ -8,9 +8,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { env } from './env.js';
+import { backupDatabaseIfExists } from './lib/backup.js';
 
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
 const schemaPath = path.join(currentDir, 'db', 'schema.sql');
+
+// Safety net: copy the existing DB file (if any) before schema.sql / the
+// migrations below touch it, so a bad deploy can be rolled back by hand
+// (data/backups/gallery-<timestamp>-<uuid>.db).
+backupDatabaseIfExists();
 
 export const db = new DatabaseSync(env.dbPath);
 db.exec('PRAGMA journal_mode = WAL');
@@ -31,11 +37,13 @@ function ensureColumn(table, column, definition) {
 
 ensureColumn('galleries', 'unlisted', "INTEGER NOT NULL DEFAULT 0");
 ensureColumn('galleries', 'media_folder', 'TEXT');
-ensureColumn('galleries', 'watermark_enabled', "INTEGER NOT NULL DEFAULT 0");
 ensureColumn('site_settings', 'permalink_base_url', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('site_settings', 'watermark_mode', "TEXT NOT NULL DEFAULT 'none'");
 ensureColumn('site_settings', 'watermark_text', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('site_settings', 'watermark_image_url', "TEXT NOT NULL DEFAULT ''");
+ensureColumn('site_settings', 'watermark_opacity', "REAL NOT NULL DEFAULT 0.5");
+ensureColumn('portfolio_images', 'watermark_enabled', "INTEGER NOT NULL DEFAULT 0");
+ensureColumn('gallery_photos', 'watermark_enabled', "INTEGER NOT NULL DEFAULT 0");
 
 // Seed the singleton settings rows so the app has sane defaults on first run.
 // (No demo galleries/photos are seeded — a fresh deployment starts empty.)
