@@ -50,16 +50,22 @@ rebuilds.
 - `docker_push.bat <registry-host:port>` — alternative to `docker_deploy.bat`:
   builds *locally* (run `docker_build.bat` first) and pushes the finished
   image to a Docker registry instead of building on the server. Tags and
-  pushes both `:<version>` and `:latest`. The registry can be anything
-  reachable from this machine, e.g. a self-hosted registry on a Tailscale
-  server (`100.x.x.x:5000`); for an HTTP (non-TLS) registry, add it under
-  Docker Desktop -> Settings -> Docker Engine -> `"insecure-registries"`
-  first. On the server side, the receiving `docker-compose.yml` needs
-  `image: <registry>/krause-gallery:<version>` instead of `build: .`; after
-  that, each new push is picked up there with `docker compose pull && docker
-  compose up -d`. Useful as a Windows shortcut with the registry baked into
-  the target, e.g. a `.lnk` named `docker_push.bat - 100.68.13.43_5000.lnk`
-  whose target is `"...\docker_push.bat" 100.68.13.43:5000`.
+  pushes both `:<version>` and `:latest`, both derived from the local
+  `:<version>` image (there's no separate local `:latest` build). The
+  registry can be anything reachable from this machine, e.g. a self-hosted
+  registry on a Tailscale server (`100.x.x.x:5000`); for an HTTP (non-TLS)
+  registry, add it under Docker Desktop -> Settings -> Docker Engine ->
+  `"insecure-registries"` first. Useful as a Windows shortcut with the
+  registry baked into the target, e.g. a `.lnk` named
+  `docker_push.bat - 100.68.13.43_5000.lnk` whose target is
+  `"...\docker_push.bat" 100.68.13.43:5000`.
+- `docker-compose.image.yml` — the receiving side of `docker_push.bat`: same
+  env vars and volumes as `docker-compose.yml`, but `image: <registry>/krause-gallery:...`
+  instead of `build: .`. On the server, use this file instead of
+  `docker-compose.yml` (`docker compose -f docker-compose.image.yml pull &&
+  docker compose -f docker-compose.image.yml up -d`) — defaults to always
+  pulling `:latest`, or pin an exact version via `GALLERY_IMAGE` in the
+  server's `.env`.
 
 ## Admin login
 There is no user table / sign-up flow. The single admin account is

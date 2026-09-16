@@ -106,13 +106,13 @@ echo.
 echo ============================================================
 echo  Erfolgreich gepusht: %REMOTE_IMG%:%IMG_VER% / :latest
 echo.
-echo  Auf dem Server einmalig in docker-compose.yml "build: ." ersetzen
-echo  gegen:
-echo    image: %REMOTE_IMG%:%IMG_VER%
-echo  ^(die Zeile "build: ." kann dann weg oder auskommentiert bleiben^)
+echo  Auf dem Server nutzt du dafuer docker-compose.image.yml
+echo  ^(image: statt build: ., gleiche Volumes^) statt docker-compose.yml:
+echo    docker compose -f docker-compose.image.yml pull
+echo    docker compose -f docker-compose.image.yml up -d
 echo.
-echo  Danach bei jedem neuen Push auf dem Server:
-echo    docker compose pull ^&^& docker compose up -d
+echo  Optional in der Server-.env pinnen statt immer :latest zu holen:
+echo    GALLERY_IMAGE=%REMOTE_IMG%:%IMG_VER%
 echo ============================================================
 echo.
 pause
