@@ -71,7 +71,6 @@ if "%IMG_VER%"=="" (
 
 set "LOCAL_IMG=krause-gallery"
 set "LOCAL_TAG_VER=%LOCAL_IMG%:%IMG_VER%"
-set "LOCAL_TAG_LATEST=%LOCAL_IMG%:latest"
 
 rem --- Lokales Image muss existieren ---
 docker image inspect "%LOCAL_TAG_VER%" >nul 2>&1
@@ -84,10 +83,17 @@ if errorlevel 1 (
 
 set "REMOTE_IMG=%REGISTRY%/%LOCAL_IMG%"
 
+rem --- Beide Remote-Tags vom selben lokalen :<version>-Image ableiten -
+rem     dann muss lokal kein separates ":latest"-Tag existieren, und ein
+rem     fehlgeschlagenes "docker tag" wird nicht mehr stillschweigend
+rem     ignoriert (das war der Bug, der zu "tag does not exist" beim
+rem     Push von :latest gefuehrt hat).
 echo.
-echo Tagge %LOCAL_TAG_VER% als %REMOTE_IMG%:%IMG_VER% ...
+echo Tagge %LOCAL_TAG_VER% als %REMOTE_IMG%:%IMG_VER% und :latest ...
 docker tag "%LOCAL_TAG_VER%" "%REMOTE_IMG%:%IMG_VER%"
-docker tag "%LOCAL_TAG_LATEST%" "%REMOTE_IMG%:latest" >nul 2>&1
+if errorlevel 1 goto tag_failed
+docker tag "%LOCAL_TAG_VER%" "%REMOTE_IMG%:latest"
+if errorlevel 1 goto tag_failed
 
 echo.
 echo Push zu %REGISTRY% ...
@@ -111,6 +117,12 @@ echo ============================================================
 echo.
 pause
 goto end
+
+:tag_failed
+echo.
+echo FEHLER: "docker tag" ist fehlgeschlagen. Siehe Ausgabe oben.
+pause
+exit /b 1
 
 :push_failed
 echo.
