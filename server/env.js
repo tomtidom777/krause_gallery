@@ -26,6 +26,16 @@ const mediaDir = process.env.MEDIA_DIR
   : path.join(dataDir, 'media');
 fs.mkdirSync(mediaDir, { recursive: true });
 
+// Local cache of full-resolution Google Drive images (server/lib/driveCache.js)
+// — bounded by a configurable quota (site_settings.drive_cache_quota_mb),
+// LRU-evicted. Own mountable root (like mediaDir) rather than nested under
+// dataDir, since an admin may want it on a different/faster disk than the
+// small app database.
+const driveCacheDir = process.env.DRIVE_CACHE_DIR
+  ? path.resolve(process.env.DRIVE_CACHE_DIR)
+  : path.join(dataDir, 'drive-cache');
+fs.mkdirSync(driveCacheDir, { recursive: true });
+
 const dbPath = process.env.DB_PATH
   ? path.resolve(process.env.DB_PATH)
   : path.join(dataDir, 'gallery.db');
@@ -64,6 +74,7 @@ export const env = {
   dataDir,
   uploadsDir,
   mediaDir,
+  driveCacheDir,
   dbPath,
   adminUsername: ADMIN_USERNAME,
   adminPassword: ADMIN_PASSWORD,

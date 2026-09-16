@@ -120,6 +120,7 @@ export type SiteSettings = {
   watermark_opacity: number;
   watermark_position: WatermarkPosition;
   watermark_size: number;
+  drive_cache_quota_mb: number;
   updated_at: string;
 };
 
@@ -221,6 +222,8 @@ export const driveApi = {
   files: (q: string) => get<{ files: Array<{ id: string; name: string; mimeType: string }> }>(`/admin/drive/files?q=${encodeURIComponent(q)}`),
   imageUrl: (fileId: string, size: 'thumbnail' | 'full') => `${API_BASE}/drive/image?file_id=${fileId}&size=${size}`,
   pickerConfig: () => get<{ apiKey: string; accessToken: string }>('/admin/drive/picker-config'),
+  cacheStatus: () => get<{ usedBytes: number; fileCount: number; quotaBytes: number }>('/admin/drive/cache-status'),
+  clearCache: () => del<{ ok: true }>('/admin/drive/cache'),
 };
 
 // ---------------------------------------------------------------------------
