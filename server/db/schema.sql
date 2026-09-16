@@ -70,6 +70,8 @@ CREATE TABLE IF NOT EXISTS site_settings (
   watermark_text TEXT NOT NULL DEFAULT '',
   watermark_image_url TEXT NOT NULL DEFAULT '',
   watermark_opacity REAL NOT NULL DEFAULT 0.5,
+  watermark_position TEXT NOT NULL DEFAULT 'bottom-right',
+  watermark_size REAL NOT NULL DEFAULT 15,
   updated_at TEXT NOT NULL
 );
 

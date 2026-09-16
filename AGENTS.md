@@ -138,10 +138,21 @@ UI and no arbitrary-depth folder browsing.
 ## Watermarking (optional)
 The admin area's "Wasserzeichen" tab configures one watermark globally —
 either an uploaded image (ideally a transparent PNG logo/signature) or a
-line of text — plus a transparency/opacity level. It's a **CSS overlay**
+line of text — plus a position (3x3 grid: corners/edges/center), a size
+and a transparency/opacity level (10-100%). It's a **CSS overlay**
 (`src/components/WatermarkOverlay.tsx`), not baked into the file: nothing
 on the server touches the image bytes, so there's no image processing
 dependency and no cache to manage.
+
+Size is expressed as a percentage of *each individual photo's own
+rendered height* (`watermark_size`, e.g. 15 = the watermark's height is
+15% of that photo's height) using CSS container query units (`cqh`/`cqw`,
+`container-type: size` on the overlay div) rather than a couple of fixed
+viewport-breakpoint sizes — the earlier fixed-size approach looked
+inconsistent across a masonry grid of differently sized/cropped photos
+(especially Drive-sourced ones with varying resolutions). Text size is
+additionally capped by container-query *width* (`min(Xcqh, 55cqw)`) so
+it can't badly overflow on extreme aspect-ratio photos.
 
 Watermarking is **per-photo**, both in galleries (`gallery_photos.watermark_enabled`)
 and in the portfolio (`portfolio_images.watermark_enabled`) — there's no
