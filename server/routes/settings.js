@@ -31,13 +31,23 @@ adminSettingsRouter.put('/site-settings', (req, res) => {
     watermark_text = existing.watermark_text,
     watermark_image_url = existing.watermark_image_url,
     watermark_opacity = existing.watermark_opacity,
+    watermark_position = existing.watermark_position,
+    watermark_size = existing.watermark_size,
   } = req.body ?? {};
   const mode = ['none', 'image', 'text'].includes(watermark_mode) ? watermark_mode : 'none';
-  const opacity = Number.isFinite(Number(watermark_opacity)) ? Math.min(1, Math.max(0.05, Number(watermark_opacity))) : 0.5;
+  const opacity = Number.isFinite(Number(watermark_opacity)) ? Math.min(1, Math.max(0.1, Number(watermark_opacity))) : 0.5;
+  const VALID_POSITIONS = [
+    'top-left', 'top-center', 'top-right',
+    'middle-left', 'middle-center', 'middle-right',
+    'bottom-left', 'bottom-center', 'bottom-right',
+  ];
+  const position = VALID_POSITIONS.includes(watermark_position) ? watermark_position : 'bottom-right';
+  const size = Number.isFinite(Number(watermark_size)) ? Math.min(50, Math.max(3, Number(watermark_size))) : 15;
   db.prepare(
     `UPDATE site_settings SET hero_title = ?, hero_subtitle = ?, about_title = ?, about_subtitle = ?,
        about_instagram = ?, about_email = ?, about_phone = ?, permalink_base_url = ?,
-       watermark_mode = ?, watermark_text = ?, watermark_image_url = ?, watermark_opacity = ?, updated_at = ? WHERE id = 1`,
+       watermark_mode = ?, watermark_text = ?, watermark_image_url = ?, watermark_opacity = ?,
+       watermark_position = ?, watermark_size = ?, updated_at = ? WHERE id = 1`,
   ).run(
     hero_title,
     hero_subtitle,
@@ -51,6 +61,8 @@ adminSettingsRouter.put('/site-settings', (req, res) => {
     watermark_text || '',
     watermark_image_url || '',
     opacity,
+    position,
+    size,
     new Date().toISOString(),
   );
   res.json(mapSiteSettings(getSettings()));

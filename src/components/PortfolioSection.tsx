@@ -72,7 +72,7 @@ export function PortfolioSection() {
                     className="w-full object-cover transition-transform duration-700 group-hover:scale-[1.03]"
                   />
                 )}
-                {watermarked && siteSettings && <WatermarkOverlay settings={siteSettings} size="sm" />}
+                {watermarked && siteSettings && <WatermarkOverlay settings={siteSettings} />}
                 {img.media_type === 'video' && (
                   <div className="absolute top-3 right-3">
                     <div className="bg-black/60 backdrop-blur-sm px-2 py-1 rounded-full">

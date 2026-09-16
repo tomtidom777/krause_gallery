@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { siteSettingsApi, uploadsApi } from '@/lib/api';
-import type { SiteSettings } from '@/lib/api';
+import type { SiteSettings, WatermarkPosition } from '@/lib/api';
 import { Image as ImageIcon, Type, Ban, Upload, Info } from 'lucide-react';
+import { POSITION_ALIGN, POSITION_LABELS } from '@/lib/watermark';
 
 const PROTECTION_DISCLAIMER =
   'Wichtig zu wissen: Das ist ein einfacher Schutz auf Browser-Ebene, keine echte DRM-Lösung. Es hält normale ' +
@@ -16,6 +17,8 @@ export function AdminWatermark() {
   const [text, setText] = useState('');
   const [imageUrl, setImageUrl] = useState('');
   const [opacity, setOpacity] = useState(0.5);
+  const [position, setPosition] = useState<WatermarkPosition>('bottom-right');
+  const [size, setSize] = useState(15);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -31,6 +34,8 @@ export function AdminWatermark() {
         setText(s.watermark_text);
         setImageUrl(s.watermark_image_url);
         setOpacity(s.watermark_opacity ?? 0.5);
+        setPosition(s.watermark_position ?? 'bottom-right');
+        setSize(s.watermark_size ?? 15);
       })
       .catch(() => { /* ignore */ })
       .finally(() => setLoading(false));
@@ -59,6 +64,8 @@ export function AdminWatermark() {
         watermark_text: text,
         watermark_image_url: imageUrl,
         watermark_opacity: opacity,
+        watermark_position: position,
+        watermark_size: size,
       });
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
@@ -115,8 +122,8 @@ export function AdminWatermark() {
               </p>
             )}
             <p className="text-xs text-stone-500">
-              Am besten ein PNG mit transparentem Hintergrund (z. B. ein Logo oder eine Signatur). Wird
-              unten rechts, halbtransparent und verkleinert, auf jedes Foto gesetzt.
+              Am besten ein PNG mit transparentem Hintergrund (z. B. ein Logo oder eine Signatur).
+              Position, Größe und Transparenz werden unten eingestellt.
             </p>
           </div>
         )}
@@ -131,30 +138,72 @@ export function AdminWatermark() {
               className="modal-input"
             />
             <p className="text-xs text-stone-500">
-              Wird unten rechts auf jedes Foto gesetzt.
+              Position, Größe und Transparenz werden unten eingestellt.
             </p>
           </div>
         )}
 
         {mode !== 'none' && (
-          <div className="space-y-2">
-            <label className="text-xs text-stone-400 tracking-wide uppercase flex items-center justify-between">
-              <span>Transparenz</span>
-              <span className="text-stone-300 normal-case">{Math.round(opacity * 100)} %</span>
-            </label>
-            <input
-              type="range"
-              min={5}
-              max={100}
-              step={5}
-              value={Math.round(opacity * 100)}
-              onChange={(e) => setOpacity(Number(e.target.value) / 100)}
-              className="w-full accent-stone-300"
-            />
-            <p className="text-xs text-stone-500">
-              Niedrigere Werte = dezenter, höhere Werte = deutlicher sichtbar.
-            </p>
-          </div>
+          <>
+            <div className="space-y-2">
+              <label className="text-xs text-stone-400 tracking-wide uppercase block">Position</label>
+              <div className="grid grid-cols-3 gap-1.5 w-40">
+                {(Object.keys(POSITION_ALIGN) as WatermarkPosition[]).map((key) => (
+                  <button
+                    key={key}
+                    type="button"
+                    title={POSITION_LABELS[key]}
+                    onClick={() => setPosition(key)}
+                    className={`aspect-square rounded-md border flex items-center justify-center transition-colors ${
+                      position === key ? 'border-stone-300 bg-white/10' : 'border-white/10 hover:bg-white/5'
+                    }`}
+                  >
+                    <span className={`w-2 h-2 rounded-full ${position === key ? 'bg-white' : 'bg-stone-600'}`} />
+                  </button>
+                ))}
+              </div>
+              <p className="text-xs text-stone-500">{POSITION_LABELS[position]}</p>
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-xs text-stone-400 tracking-wide uppercase flex items-center justify-between">
+                <span>Größe</span>
+                <span className="text-stone-300 normal-case">{size} % der Bildhöhe</span>
+              </label>
+              <input
+                type="range"
+                min={3}
+                max={50}
+                step={1}
+                value={size}
+                onChange={(e) => setSize(Number(e.target.value))}
+                className="w-full accent-stone-300"
+              />
+              <p className="text-xs text-stone-500">
+                {mode === 'text' ? 'Schrifthöhe' : 'Bildhöhe des Wasserzeichens'} relativ zur Höhe jedes Fotos — bleibt
+                dadurch auf allen Bildgrößen proportional gleich.
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-xs text-stone-400 tracking-wide uppercase flex items-center justify-between">
+                <span>Transparenz</span>
+                <span className="text-stone-300 normal-case">{Math.round(opacity * 100)} %</span>
+              </label>
+              <input
+                type="range"
+                min={10}
+                max={100}
+                step={5}
+                value={Math.round(opacity * 100)}
+                onChange={(e) => setOpacity(Number(e.target.value) / 100)}
+                className="w-full accent-stone-300"
+              />
+              <p className="text-xs text-stone-500">
+                Niedrigere Werte = dezenter, höhere Werte = deutlicher sichtbar.
+              </p>
+            </div>
+          </>
         )}
 
         {error && <p className="text-sm text-red-400">{error}</p>}

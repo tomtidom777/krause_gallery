@@ -235,7 +235,7 @@ export function GalleryView({ gallery, onBack }: { gallery: Gallery; onBack: () 
                       className="w-full cursor-zoom-in object-cover transition-transform duration-500 group-hover:scale-[1.02]"
                     />
                   )}
-                  {marked && siteSettings && <WatermarkOverlay settings={siteSettings} size="sm" />}
+                  {marked && siteSettings && <WatermarkOverlay settings={siteSettings} />}
                   {photo.media_type === 'video' && (
                     <div className="absolute top-3 right-3">
                       <div className="bg-black/60 backdrop-blur-sm px-2 py-1 rounded-full">
@@ -408,7 +408,7 @@ function Lightbox({
             draggable={!photoWatermarked}
             className="block max-h-[85vh] max-w-[90vw] object-contain"
           />
-          {photoWatermarked && siteSettings && <WatermarkOverlay settings={siteSettings} size="lg" />}
+          {photoWatermarked && siteSettings && <WatermarkOverlay settings={siteSettings} />}
         </div>
       )}
 

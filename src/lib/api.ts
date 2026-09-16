@@ -99,6 +99,11 @@ export type DriveFolder = {
   name: string;
 };
 
+export type WatermarkPosition =
+  | 'top-left' | 'top-center' | 'top-right'
+  | 'middle-left' | 'middle-center' | 'middle-right'
+  | 'bottom-left' | 'bottom-center' | 'bottom-right';
+
 export type SiteSettings = {
   id: number;
   hero_title: string;
@@ -113,6 +118,8 @@ export type SiteSettings = {
   watermark_text: string;
   watermark_image_url: string;
   watermark_opacity: number;
+  watermark_position: WatermarkPosition;
+  watermark_size: number;
   updated_at: string;
 };
 

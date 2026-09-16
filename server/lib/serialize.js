@@ -78,6 +78,8 @@ export function mapSiteSettings(row) {
     watermark_text: row.watermark_text ?? '',
     watermark_image_url: row.watermark_image_url ?? '',
     watermark_opacity: row.watermark_opacity ?? 0.5,
+    watermark_position: row.watermark_position ?? 'bottom-right',
+    watermark_size: row.watermark_size ?? 15,
     updated_at: row.updated_at,
   };
 }
