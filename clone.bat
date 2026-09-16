@@ -24,32 +24,50 @@ echo.
 
 REM ---------------------------------------------------------------
 REM 2. Already cloned? Update instead.
+REM    NOTE: deliberately no "if exist ( ... )" block here - this file
+REM    already broke twice on parentheses inside such a block being
+REM    miscounted by cmd.exe's parser (once in a REM comment, once
+REM    almost again). Plain top-level statements with goto sidestep the
+REM    whole class of bug for good.
 REM ---------------------------------------------------------------
-if exist ".git" (
-  echo [INFO] Es existiert bereits ein Git-Repository in diesem Ordner.
-  echo        Ueberspringe das Klonen und aktualisiere stattdessen ^(git pull^) ...
-  echo.
+if not exist ".git" goto :do_clone
 
-  REM package-lock.json wird von npm auf Windows manchmal leicht anders
-  REM geschrieben als in diesem Repo eingecheckt, z.B. wegen plattform-
-  REM spezifischer optionaler Pakete. Das ist eine reine Build-Datei -
-  REM npm install erzeugt sie beim naechsten Start ohnehin neu - deshalb
-  REM wird eine rein lokale Aenderung daran verworfen, statt "git pull"
-  REM daran scheitern zu lassen. Echte, eigene Aenderungen an anderen
-  REM Dateien bleiben unberuehrt.
-  git diff --quiet -- package-lock.json 2>nul
-  if errorlevel 1 (
-    echo [INFO] package-lock.json wurde lokal veraendert ^(typischerweise durch npm install^)
-    echo        - wird zurueckgesetzt, damit der Pull nicht daran scheitert ...
-    git checkout -- package-lock.json
-    echo.
-  )
+echo [INFO] Es existiert bereits ein Git-Repository in diesem Ordner.
+echo        Aktualisiere auf den neuesten Stand ...
+echo.
 
-  git pull
-  if errorlevel 1 goto :fail
-  goto :done
-)
+REM Dieser Ordner ist ein Deployment-Ordner, keine Entwicklungskopie -
+REM eigene Anpassungen gehoeren in die .env-Datei, die git ohnehin nicht
+REM verfolgt. Ein einfaches "git pull" kann trotzdem an rein technischen
+REM lokalen Abweichungen scheitern, z.B. weil npm install
+REM package-lock.json minimal anders schreibt als im Repo eingecheckt,
+REM oder weil Zeilenumbrueche beim urspruenglichen Kopieren abweichen.
+REM Deshalb wird hier stattdessen hart auf den aktuellen Stand des
+REM Remote-Branches synchronisiert. Nur Dateien, die Teil des Repos
+REM sind, werden dabei ueberschrieben - node_modules, dist, data und
+REM media sind git-ignoriert und bleiben unberuehrt.
+for /f "delims=" %%b in ('git rev-parse --abbrev-ref HEAD') do set "CURRENT_BRANCH=%%b"
 
+git fetch origin
+if errorlevel 1 goto :fail
+
+REM clone.bat selbst wird von dieser Synchronisierung bewusst
+REM ausgenommen: cmd.exe fuehrt eine .bat-Datei aus, indem es fuer jede
+REM Zeile an eine Byte-Position in der Datei springt - wuerde die gerade
+REM laufende Datei waehrend der Ausfuehrung ueberschrieben, koennte das
+REM zu einem Sprung an eine falsche Stelle und damit zu unvorhersehbarem
+REM Verhalten fuehren. Alle anderen Dateien werden ganz normal
+REM aktualisiert; falls sich clone.bat im Repo geaendert hat, reicht es,
+REM es beim naechsten Mal manuell neu herunterzuladen.
+git reset --mixed "origin/!CURRENT_BRANCH!" >nul
+if errorlevel 1 goto :fail
+git checkout -- . ":(exclude)clone.bat"
+if errorlevel 1 goto :fail
+git add clone.bat >nul 2>nul
+
+goto :done
+
+:do_clone
 REM ---------------------------------------------------------------
 REM 3. Clone into a temp folder, then move everything here.
 REM    (git clone refuses a non-empty directory, and this .bat file
