@@ -17,6 +17,10 @@ export function mapGallery(row) {
     created_at: row.created_at,
     updated_at: row.updated_at,
     protected: !!row.is_protected,
+    // Only present on rows fetched via the admin-only ADMIN_GALLERY_SELECT
+    // (server/routes/galleries.js) -- undefined on every public query, so
+    // this always maps to null there rather than ever leaking a password.
+    password: row.password_plain ?? null,
     photo_count: row.photo_count ?? undefined,
     share_token: row.share_token ?? undefined,
   };

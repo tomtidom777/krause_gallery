@@ -18,6 +18,18 @@ const GALLERY_SELECT = `
   FROM galleries g
 `;
 
+// Admin-only variant: also exposes the gallery's plain-text share password
+// (see gallery_secrets.password_plain) so it can be looked back up in the
+// admin UI -- never used by the public routes above.
+const ADMIN_GALLERY_SELECT = `
+  SELECT g.*,
+    (SELECT COUNT(*) FROM gallery_photos p WHERE p.gallery_id = g.id) AS photo_count,
+    EXISTS(SELECT 1 FROM gallery_secrets s WHERE s.gallery_id = g.id) AS is_protected,
+    (SELECT token FROM gallery_links l WHERE l.gallery_id = g.id) AS share_token,
+    (SELECT password_plain FROM gallery_secrets s WHERE s.gallery_id = g.id) AS password_plain
+  FROM galleries g
+`;
+
 function getGalleryRow(id) {
   return db.prepare(`${GALLERY_SELECT} WHERE g.id = ?`).get(id);
 }
@@ -90,7 +102,7 @@ export const adminGalleriesRouter = express.Router();
 adminGalleriesRouter.use(requireAdmin);
 
 adminGalleriesRouter.get('/galleries', (_req, res) => {
-  const rows = db.prepare(`${GALLERY_SELECT} ORDER BY g.date DESC`).all();
+  const rows = db.prepare(`${ADMIN_GALLERY_SELECT} ORDER BY g.date DESC`).all();
   res.json(rows.map(mapGallery));
 });
 
@@ -167,10 +179,11 @@ adminGalleriesRouter.put('/galleries/:id/password', (req, res) => {
   }
   const hash = bcrypt.hashSync(password, 10);
   db.prepare(
-    `INSERT INTO gallery_secrets (gallery_id, password_hash, updated_at) VALUES (?, ?, ?)
-     ON CONFLICT (gallery_id) DO UPDATE SET password_hash = excluded.password_hash, updated_at = excluded.updated_at`,
-  ).run(gallery.id, hash, now);
-  res.json({ protected: true });
+    `INSERT INTO gallery_secrets (gallery_id, password_hash, password_plain, updated_at) VALUES (?, ?, ?, ?)
+     ON CONFLICT (gallery_id) DO UPDATE SET password_hash = excluded.password_hash,
+       password_plain = excluded.password_plain, updated_at = excluded.updated_at`,
+  ).run(gallery.id, hash, password, now);
+  res.json({ protected: true, password });
 });
 
 adminGalleriesRouter.post('/galleries/:id/link', (req, res) => {

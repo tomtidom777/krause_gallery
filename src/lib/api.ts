@@ -60,6 +60,11 @@ export type Gallery = {
   created_at: string;
   updated_at: string;
   protected: boolean;
+  /** Plain-text share password, only ever populated by the admin gallery
+   * list — null if unprotected, and also null for a gallery that was
+   * password-protected before this field existed (re-set the password
+   * once to make it visible here). */
+  password: string | null;
   photo_count?: number;
   share_token?: string;
 };
@@ -170,7 +175,7 @@ export const adminGalleriesApi = {
   update: (id: string, payload: Partial<Gallery>) => put<Gallery>(`/admin/galleries/${id}`, payload),
   remove: (id: string) => del<{ ok: true }>(`/admin/galleries/${id}`),
   setPassword: (id: string, password: string) =>
-    put<{ protected: boolean }>(`/admin/galleries/${id}/password`, { password }),
+    put<{ protected: boolean; password?: string }>(`/admin/galleries/${id}/password`, { password }),
   createLink: (id: string) => post<{ token: string }>(`/admin/galleries/${id}/link`),
   removeLink: (id: string) => del<{ ok: true }>(`/admin/galleries/${id}/link`),
   photos: (id: string) => get<GalleryPhoto[]>(`/admin/galleries/${id}/photos`),
