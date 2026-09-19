@@ -374,13 +374,19 @@ item at once (`PUT .../watermark-all` endpoints in
 The default landing page (`#home`, also reached by clicking the logo in the
 header) is a single-page "link in bio"-style page (`HomeSection` in
 `Portal.tsx`) — logo, business name, `site_settings.home_name` (person's
-name) and `home_location`, then contact chip pills (email/phone/WhatsApp —
-only rendered if configured), a free-text tagline (`home_tagline`, one
-line per newline), a link card into the Portfolio (live item count +
-first image as thumbnail), and an Instagram "Follow" card. No map. All of
-it is editable in Admin → Startseite → "Homepage"/"Kontakt-Seite" —
-Instagram/email/phone/WhatsApp come from the same `about_*` fields used
-by the Kontakt page, so they only need to be set once.
+name) and `home_location`, then a single "Kontakt" link card (only
+rendered if at least one of email/phone/WhatsApp is configured) that
+navigates to the Kontakt page rather than showing the contact details
+inline, a free-text tagline (`home_tagline`, one line per newline), a link
+card into the Portfolio (live item count + first image as thumbnail), and
+an Instagram "Follow" card. No map. All of it is editable in Admin →
+Startseite → "Homepage"/"Kontakt-Seite" — Instagram/email/phone/WhatsApp
+come from the same `about_*` fields used by the Kontakt page, so they only
+need to be set once. The Kontakt page itself (`AboutSection`) still shows
+each contact method as its own card, including the actual details — its
+WhatsApp card displays the `wa.me/...` link text rather than the raw phone
+number, since that's what the card's href (`whatsAppLink()`) actually
+points at.
 
 ## Favicon and browser tab title
 Both the tab icon and tab title are editable in Admin → Startseite →
