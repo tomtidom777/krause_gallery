@@ -19,6 +19,7 @@ export function AdminGalleryModal({
   const [venue, setVenue] = useState(gallery?.venue ?? '');
   const [description, setDescription] = useState(gallery?.description ?? '');
   const [coverUrl, setCoverUrl] = useState(gallery?.cover_url ?? '');
+  const [autoCoverBanner, setAutoCoverBanner] = useState(gallery?.auto_cover_banner ?? true);
   const [published, setPublished] = useState(gallery?.published ?? false);
   const [unlisted, setUnlisted] = useState(gallery?.unlisted ?? false);
   const [password, setPassword] = useState('');
@@ -41,6 +42,7 @@ export function AdminGalleryModal({
         cover_url: coverUrl,
         published,
         unlisted,
+        auto_cover_banner: autoCoverBanner,
       };
 
       const saved = isEdit
@@ -89,7 +91,16 @@ export function AdminGalleryModal({
           <Field label="Beschreibung">
             <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={3} className="modal-input resize-none" />
           </Field>
-          <CoverImagePicker value={coverUrl} onChange={setCoverUrl} name={name} venue={venue} date={date} />
+          <CoverImagePicker
+            value={coverUrl}
+            onChange={setCoverUrl}
+            name={name}
+            venue={venue}
+            date={date}
+            autoBanner={autoCoverBanner}
+            onAutoBannerChange={setAutoCoverBanner}
+            fallbackPreviewUrl={gallery?.display_cover_url}
+          />
 
           {isEdit && (
             <p className="text-xs text-stone-500 leading-relaxed">

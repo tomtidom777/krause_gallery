@@ -10,11 +10,14 @@ import { mapGallery, mapPhoto, mapGalleryDriveFolder } from '../lib/serialize.js
 import { ensureGalleryMediaFolder, deleteMediaFileIfLocal, deleteGalleryMediaFolder } from '../lib/media.js';
 import { syncDriveFolder } from '../lib/driveSync.js';
 
+// first_photo_url backs mapGallery()'s display_cover_url fallback (used
+// when auto_cover_banner is turned off and no explicit cover_url is set).
 const GALLERY_SELECT = `
   SELECT g.*,
     (SELECT COUNT(*) FROM gallery_photos p WHERE p.gallery_id = g.id) AS photo_count,
     EXISTS(SELECT 1 FROM gallery_secrets s WHERE s.gallery_id = g.id) AS is_protected,
-    (SELECT token FROM gallery_links l WHERE l.gallery_id = g.id) AS share_token
+    (SELECT token FROM gallery_links l WHERE l.gallery_id = g.id) AS share_token,
+    (SELECT preview_url FROM gallery_photos p WHERE p.gallery_id = g.id ORDER BY p.sort_order ASC LIMIT 1) AS first_photo_url
   FROM galleries g
 `;
 
@@ -26,7 +29,8 @@ const ADMIN_GALLERY_SELECT = `
     (SELECT COUNT(*) FROM gallery_photos p WHERE p.gallery_id = g.id) AS photo_count,
     EXISTS(SELECT 1 FROM gallery_secrets s WHERE s.gallery_id = g.id) AS is_protected,
     (SELECT token FROM gallery_links l WHERE l.gallery_id = g.id) AS share_token,
-    (SELECT password_plain FROM gallery_secrets s WHERE s.gallery_id = g.id) AS password_plain
+    (SELECT password_plain FROM gallery_secrets s WHERE s.gallery_id = g.id) AS password_plain,
+    (SELECT preview_url FROM gallery_photos p WHERE p.gallery_id = g.id ORDER BY p.sort_order ASC LIMIT 1) AS first_photo_url
   FROM galleries g
 `;
 
@@ -116,14 +120,28 @@ adminGalleriesRouter.post('/galleries', (req, res) => {
     published = false,
     unlisted = false,
     drive_folder_id = null,
+    auto_cover_banner = true,
   } = req.body ?? {};
   if (!name || !date) return res.status(400).json({ error: 'name und date sind erforderlich.' });
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
   db.prepare(
-    `INSERT INTO galleries (id, name, date, venue, description, cover_url, published, unlisted, drive_folder_id, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).run(id, name, date, venue, description, cover_url, published ? 1 : 0, unlisted ? 1 : 0, drive_folder_id || null, now, now);
+    `INSERT INTO galleries (id, name, date, venue, description, cover_url, published, unlisted, drive_folder_id, auto_cover_banner, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(
+    id,
+    name,
+    date,
+    venue,
+    description,
+    cover_url,
+    published ? 1 : 0,
+    unlisted ? 1 : 0,
+    drive_folder_id || null,
+    auto_cover_banner ? 1 : 0,
+    now,
+    now,
+  );
   res.status(201).json(mapGallery(getGalleryRow(id)));
 });
 
@@ -139,9 +157,10 @@ adminGalleriesRouter.put('/galleries/:id', (req, res) => {
     published = !!existing.published,
     unlisted = !!existing.unlisted,
     drive_folder_id = existing.drive_folder_id,
+    auto_cover_banner = !!existing.auto_cover_banner,
   } = req.body ?? {};
   db.prepare(
-    `UPDATE galleries SET name = ?, date = ?, venue = ?, description = ?, cover_url = ?, published = ?, unlisted = ?, drive_folder_id = ?, updated_at = ?
+    `UPDATE galleries SET name = ?, date = ?, venue = ?, description = ?, cover_url = ?, published = ?, unlisted = ?, drive_folder_id = ?, auto_cover_banner = ?, updated_at = ?
      WHERE id = ?`,
   ).run(
     name,
@@ -152,6 +171,7 @@ adminGalleriesRouter.put('/galleries/:id', (req, res) => {
     published ? 1 : 0,
     unlisted ? 1 : 0,
     drive_folder_id || null,
+    auto_cover_banner ? 1 : 0,
     new Date().toISOString(),
     req.params.id,
   );

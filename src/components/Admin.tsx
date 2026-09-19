@@ -339,8 +339,8 @@ function GalleryRow({
   return (
     <div className="bg-white/[0.02] border border-white/5 rounded-xl p-4 flex flex-col md:flex-row md:items-center gap-4">
       <div className="flex items-center gap-4 flex-1 min-w-0">
-        {gallery.cover_url ? (
-          <img src={gallery.cover_url} alt="" className="w-16 h-16 rounded-lg object-cover flex-shrink-0" />
+        {gallery.display_cover_url ? (
+          <img src={gallery.display_cover_url} alt="" className="w-16 h-16 rounded-lg object-cover flex-shrink-0" />
         ) : (
           <CoverBanner
             name={gallery.name}

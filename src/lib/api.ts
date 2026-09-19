@@ -65,6 +65,12 @@ export type Gallery = {
    * password-protected before this field existed (re-set the password
    * once to make it visible here). */
   password: string | null;
+  /** Whether an empty cover_url falls back to the generated name/venue/year
+   * banner (true, default) or to the gallery's own first photo (false). */
+  auto_cover_banner: boolean;
+  /** What to actually render as this gallery's cover — cover_url itself,
+   * the first photo when the banner is disabled, or '' (render CoverBanner). */
+  display_cover_url: string;
   photo_count?: number;
   share_token?: string;
 };
