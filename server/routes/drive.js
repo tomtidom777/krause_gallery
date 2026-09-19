@@ -1,6 +1,4 @@
 import express from 'express';
-import crypto from 'node:crypto';
-import { db } from '../db.js';
 import { env } from '../env.js';
 import { requireAdmin } from '../auth.js';
 import { driveConnected, disconnectDrive, getValidAccessToken, saveTokens } from '../lib/drive.js';
@@ -230,54 +228,7 @@ adminDriveRouter.get('/drive/files', async (req, res) => {
   res.json(await driveRes.json());
 });
 
-adminDriveRouter.get('/drive/sync', async (req, res) => {
-  const accessToken = await getValidAccessToken();
-  if (!accessToken) return res.status(401).json({ error: 'Google Drive not connected' });
-
-  const folderId = req.query.folder_id;
-  const galleryId = req.query.gallery_id;
-  if (!folderId || !galleryId) return res.status(400).json({ error: 'Missing folder_id or gallery_id' });
-
-  const query = encodeURIComponent(
-    `'${folderId}' in parents and (mimeType contains 'image/' or mimeType contains 'video/') and trashed=false`,
-  );
-  const driveRes = await fetch(
-    `https://www.googleapis.com/drive/v3/files?q=${query}&fields=files(id,name,mimeType,thumbnailLink,webViewLink)&orderBy=name&pageSize=1000&${SHARED_DRIVE_PARAMS}`,
-    { headers: { Authorization: `Bearer ${accessToken}` } },
-  );
-  if (!driveRes.ok) return forwardDriveError(driveRes, res, 'Dateien konnten nicht geladen werden.');
-
-  const filesData = await driveRes.json();
-  const files = filesData.files ?? [];
-
-  const existing = db.prepare('SELECT preview_url FROM gallery_photos WHERE gallery_id = ?').all(galleryId);
-  const existingUrls = new Set(existing.map((p) => p.preview_url));
-
-  const proxyBase = `${env.siteOrigin || `${req.protocol}://${req.get('host')}`}/api/drive/image`;
-  const now = new Date().toISOString();
-  let inserted = 0;
-  const insertStmt = db.prepare(
-    `INSERT INTO gallery_photos (id, gallery_id, title, preview_url, original_url, sort_order, media_type, video_url, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  );
-
-  files.forEach((f, idx) => {
-    const previewUrl = `${proxyBase}?file_id=${f.id}&size=thumbnail`;
-    if (existingUrls.has(previewUrl)) return;
-    const isVideo = f.mimeType?.includes('video/') ?? false;
-    insertStmt.run(
-      crypto.randomUUID(),
-      galleryId,
-      f.name.replace(/\.[^/.]+$/, ''),
-      previewUrl,
-      `${proxyBase}?file_id=${f.id}&size=full`,
-      existing.length + idx + 1,
-      isVideo ? 'video' : 'photo',
-      isVideo ? `${proxyBase}?file_id=${f.id}&size=full` : null,
-      now,
-    );
-    inserted += 1;
-  });
-
-  res.json({ total: files.length, inserted, skipped: files.length - inserted });
-});
+// Superseded by POST /admin/galleries/:id/drive-folders(/:folderRefId/sync)
+// in server/routes/galleries.js, which supports several linked folders per
+// gallery and a real diff-based mirror sync (server/lib/driveSync.js)
+// instead of this one-shot, insert-only, single-folder version.

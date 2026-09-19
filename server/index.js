@@ -10,6 +10,7 @@ import { adminPortfolioRouter, publicPortfolioRouter } from './routes/portfolio.
 import { adminSettingsRouter, publicSettingsRouter } from './routes/settings.js';
 import { adminDriveRouter, publicDriveRouter } from './routes/drive.js';
 import { adminUploadsRouter } from './routes/uploads.js';
+import { startDriveAutoSync } from './lib/driveAutoSync.js';
 
 const app = express();
 
@@ -59,3 +60,5 @@ if (fs.existsSync(env.distDir)) {
 app.listen(env.port, () => {
   console.log(`[krause-gallery] Server läuft auf http://localhost:${env.port}`);
 });
+
+startDriveAutoSync();

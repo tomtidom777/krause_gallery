@@ -74,6 +74,16 @@ export type GalleryPhoto = {
   media_type: string;
   video_url: string | null;
   watermark_enabled: boolean;
+  drive_synced: boolean;
+  created_at: string;
+};
+
+export type GalleryDriveFolder = {
+  id: string;
+  gallery_id: string;
+  folder_id: string;
+  folder_name: string;
+  last_synced_at: string | null;
   created_at: string;
 };
 
@@ -173,10 +183,18 @@ export const adminGalleriesApi = {
     del<{ ok: true; deleted: number }>(`/admin/galleries/${id}/photos`, { photoIds }),
   setPhotosWatermark: (id: string, enabled: boolean) =>
     put<{ ok: true; photos: GalleryPhoto[] }>(`/admin/galleries/${id}/photos/watermark-all`, { enabled }),
-  syncFromDrive: (id: string, folderId: string) =>
-    get<{ total: number; inserted: number; skipped: number }>(
-      `/admin/drive/sync?folder_id=${encodeURIComponent(folderId)}&gallery_id=${encodeURIComponent(id)}`,
+  driveFolders: (id: string) => get<GalleryDriveFolder[]>(`/admin/galleries/${id}/drive-folders`),
+  addDriveFolder: (id: string, folderId: string, folderName: string) =>
+    post<{ folder: GalleryDriveFolder; inserted: number; removed: number; error?: string }>(
+      `/admin/galleries/${id}/drive-folders`,
+      { folder_id: folderId, folder_name: folderName },
     ),
+  syncDriveFolder: (id: string, folderRefId: string) =>
+    post<{ inserted: number; removed: number; total: number }>(
+      `/admin/galleries/${id}/drive-folders/${folderRefId}/sync`,
+    ),
+  removeDriveFolder: (id: string, folderRefId: string) =>
+    del<{ ok: true; removedPhotos: number }>(`/admin/galleries/${id}/drive-folders/${folderRefId}`),
   uploadMedia: async (id: string, files: File[]): Promise<{ inserted: number; photos: GalleryPhoto[] }> => {
     const formData = new FormData();
     files.forEach((file) => formData.append('files', file));

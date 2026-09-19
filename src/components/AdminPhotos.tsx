@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { adminGalleriesApi, driveApi, siteSettingsApi } from '@/lib/api';
-import type { Gallery, GalleryPhoto } from '@/lib/api';
-import { X, Plus, Trash2, ArrowUp, ArrowDown, HardDrive, Upload, Video, Image, Stamp } from 'lucide-react';
+import type { Gallery, GalleryPhoto, GalleryDriveFolder } from '@/lib/api';
+import { X, Plus, Trash2, ArrowUp, ArrowDown, HardDrive, Upload, Video, Image, Stamp, FolderOpen, RefreshCw } from 'lucide-react';
 import { isWatermarkConfigured } from '@/lib/watermark';
 import { openMediaPicker } from '@/lib/googleDrivePicker';
 import { DriveFolderPicker } from '@/components/DriveFolderPicker';
@@ -16,8 +16,13 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
   const [posterUrl, setPosterUrl] = useState('');
   const [mediaType, setMediaType] = useState<'photo' | 'video'>('photo');
   const [adding, setAdding] = useState(false);
-  const [syncing, setSyncing] = useState(false);
-  const [syncResult, setSyncResult] = useState('');
+  const [driveFolders, setDriveFolders] = useState<GalleryDriveFolder[]>([]);
+  const [loadingDriveFolders, setLoadingDriveFolders] = useState(true);
+  const [showFolderPicker, setShowFolderPicker] = useState(false);
+  // A folder-link id currently being synced/removed, 'new' while linking a
+  // freshly-picked folder, or 'all' during "alle jetzt synchronisieren".
+  const [syncingFolderId, setSyncingFolderId] = useState<string | null>(null);
+  const [folderActionResult, setFolderActionResult] = useState('');
   const [pickingMedia, setPickingMedia] = useState(false);
   const [pickerError, setPickerError] = useState('');
   // The classic dropdown-based picker is the default (only needs the OAuth
@@ -48,6 +53,19 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
     setLoading(true);
     setSelected(new Set());
     refreshPhotos().finally(() => setLoading(false));
+  }, [gallery.id]);
+
+  const refreshDriveFolders = async () => {
+    try {
+      setDriveFolders(await adminGalleriesApi.driveFolders(gallery.id));
+    } catch {
+      setDriveFolders([]);
+    }
+  };
+
+  useEffect(() => {
+    setLoadingDriveFolders(true);
+    refreshDriveFolders().finally(() => setLoadingDriveFolders(false));
   }, [gallery.id]);
 
   const addPhoto = async (e: React.FormEvent) => {
@@ -130,21 +148,74 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
     refreshPhotos();
   };
 
-  const syncFromDrive = async () => {
-    if (!gallery.drive_folder_id) {
-      setSyncResult('Diese Galerie hat keinen Drive-Ordner zugewiesen.');
-      return;
-    }
-    setSyncing(true);
-    setSyncResult('');
+  const addDriveFolder = async (folderId: string, folderName: string) => {
+    setSyncingFolderId('new');
+    setFolderActionResult('');
     try {
-      const data = await adminGalleriesApi.syncFromDrive(gallery.id, gallery.drive_folder_id);
-      setSyncResult(`${data.inserted} neue Medien, ${data.skipped} bereits vorhanden.`);
-      refreshPhotos();
-    } catch (e) {
-      setSyncResult(e instanceof Error ? `Fehler: ${e.message}` : 'Sync fehlgeschlagen.');
+      const result = await adminGalleriesApi.addDriveFolder(gallery.id, folderId, folderName);
+      setFolderActionResult(
+        result.error
+          ? `Ordner verknüpft, aber erster Sync fehlgeschlagen: ${result.error}`
+          : `Ordner verknüpft — ${result.inserted} neue Medien.`,
+      );
+      setShowFolderPicker(false);
+      await refreshDriveFolders();
+      await refreshPhotos();
+    } catch (err) {
+      setFolderActionResult(err instanceof Error ? err.message : 'Verknüpfen fehlgeschlagen.');
     }
-    setSyncing(false);
+    setSyncingFolderId(null);
+  };
+
+  const syncOneFolder = async (folderRefId: string) => {
+    setSyncingFolderId(folderRefId);
+    setFolderActionResult('');
+    try {
+      const result = await adminGalleriesApi.syncDriveFolder(gallery.id, folderRefId);
+      setFolderActionResult(`${result.inserted} neu, ${result.removed} entfernt.`);
+      await refreshDriveFolders();
+      await refreshPhotos();
+    } catch (err) {
+      setFolderActionResult(err instanceof Error ? err.message : 'Sync fehlgeschlagen.');
+    }
+    setSyncingFolderId(null);
+  };
+
+  const syncAllFolders = async () => {
+    setSyncingFolderId('all');
+    setFolderActionResult('');
+    let totalInserted = 0;
+    let totalRemoved = 0;
+    for (const folder of driveFolders) {
+      try {
+        const result = await adminGalleriesApi.syncDriveFolder(gallery.id, folder.id);
+        totalInserted += result.inserted;
+        totalRemoved += result.removed;
+      } catch {
+        /* keep syncing the remaining folders even if one fails */
+      }
+    }
+    setFolderActionResult(`${totalInserted} neu, ${totalRemoved} entfernt.`);
+    await refreshDriveFolders();
+    await refreshPhotos();
+    setSyncingFolderId(null);
+  };
+
+  const removeDriveFolder = async (folder: GalleryDriveFolder) => {
+    if (
+      !confirm(
+        `Ordner "${folder.folder_name || folder.folder_id}" abmelden? Die daraus importierten Fotos werden mit entfernt.`,
+      )
+    )
+      return;
+    setSyncingFolderId(folder.id);
+    try {
+      await adminGalleriesApi.removeDriveFolder(gallery.id, folder.id);
+      await refreshDriveFolders();
+      await refreshPhotos();
+    } finally {
+      setSyncingFolderId(null);
+    }
   };
 
   const pickFromDrive = async () => {
@@ -215,25 +286,92 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
         </div>
 
         <div className="p-6 space-y-6">
-          {/* Drive sync */}
-          {gallery.drive_folder_id && (
-            <div className="bg-white/[0.02] border border-white/10 rounded-lg p-4 space-y-3">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2 text-sm text-stone-200">
-                  <HardDrive className="w-4 h-4 text-stone-400" />
-                  <span>Google Drive Sync</span>
-                </div>
-                <button
-                  onClick={syncFromDrive}
-                  disabled={syncing}
-                  className="text-xs bg-stone-100 text-stone-900 px-3 py-2 rounded-md font-medium hover:bg-white transition-colors disabled:opacity-50"
-                >
-                  {syncing ? 'Lädt …' : 'Medien aus Drive laden'}
-                </button>
+          {/* Linked Drive folders — a real "dynamic source": each linked
+              folder is auto-resynced in the background every ~15 minutes
+              (server/lib/driveAutoSync.js) in addition to the manual sync
+              buttons here, and mirrors the folder's current contents (a
+              file removed from Drive disappears from the gallery too). */}
+          <div className="bg-white/[0.02] border border-white/10 rounded-lg p-4 space-y-3">
+            <div className="flex items-center justify-between flex-wrap gap-2">
+              <div className="flex items-center gap-2 text-sm text-stone-200">
+                <HardDrive className="w-4 h-4 text-stone-400" />
+                <span>Verknüpfte Drive-Ordner</span>
               </div>
-              {syncResult && <p className="text-xs text-stone-400">{syncResult}</p>}
+              {driveFolders.length > 0 && (
+                <button
+                  onClick={syncAllFolders}
+                  disabled={syncingFolderId !== null}
+                  className="text-xs bg-white/5 border border-white/10 text-stone-200 px-3 py-2 rounded-md hover:bg-white/10 transition-colors disabled:opacity-50 flex items-center gap-1.5"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${syncingFolderId === 'all' ? 'animate-spin' : ''}`} />
+                  Alle jetzt synchronisieren
+                </button>
+              )}
             </div>
-          )}
+
+            {loadingDriveFolders ? (
+              <p className="text-xs text-stone-500">Lade …</p>
+            ) : driveFolders.length === 0 ? (
+              <p className="text-xs text-stone-500">
+                Noch kein Drive-Ordner verknüpft. Neue Dateien darin werden automatisch alle ~15 Minuten
+                übernommen, sobald einer verknüpft ist — gelöschte Dateien verschwinden dann ebenso automatisch
+                wieder aus der Galerie.
+              </p>
+            ) : (
+              <div className="space-y-1.5">
+                {driveFolders.map((folder) => (
+                  <div
+                    key={folder.id}
+                    className="flex items-center justify-between gap-3 bg-white/[0.02] border border-white/5 rounded-md px-3 py-2"
+                  >
+                    <div className="min-w-0 flex items-center gap-2 text-sm text-stone-200">
+                      <FolderOpen className="w-4 h-4 text-stone-400 flex-shrink-0" />
+                      <div className="min-w-0">
+                        <p className="truncate">{folder.folder_name || folder.folder_id}</p>
+                        <p className="text-[11px] text-stone-500">
+                          {folder.last_synced_at
+                            ? `Zuletzt synchronisiert: ${new Date(folder.last_synced_at).toLocaleString('de-DE')}`
+                            : 'Noch nicht synchronisiert'}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1 flex-shrink-0">
+                      <button
+                        onClick={() => syncOneFolder(folder.id)}
+                        disabled={syncingFolderId !== null}
+                        title="Jetzt synchronisieren"
+                        className="w-8 h-8 rounded flex items-center justify-center text-stone-400 hover:bg-white/5 disabled:opacity-30 transition-colors"
+                      >
+                        <RefreshCw className={`w-4 h-4 ${syncingFolderId === folder.id ? 'animate-spin' : ''}`} />
+                      </button>
+                      <button
+                        onClick={() => removeDriveFolder(folder)}
+                        disabled={syncingFolderId !== null}
+                        title="Ordner abmelden (entfernt auch seine Fotos)"
+                        className="w-8 h-8 rounded flex items-center justify-center text-red-400 hover:bg-red-500/10 disabled:opacity-30 transition-colors"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {folderActionResult && <p className="text-xs text-stone-400">{folderActionResult}</p>}
+
+            {showFolderPicker ? (
+              <DriveFolderPicker mode="folder" onPickFolder={addDriveFolder} label="Ordner zum Verknüpfen wählen" />
+            ) : (
+              <button
+                type="button"
+                onClick={() => setShowFolderPicker(true)}
+                className="text-xs text-stone-400 hover:text-stone-200 flex items-center gap-1.5 transition-colors"
+              >
+                <Plus className="w-3.5 h-3.5" /> Ordner hinzufügen
+              </button>
+            )}
+          </div>
 
           {/* Two parallel media sources: Drive picker and local server upload —
               both add straight into the same photo list below. */}
@@ -409,6 +547,11 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-1.5">
                       {photo.media_type === 'video' && <Video className="w-3.5 h-3.5 text-blue-400 flex-shrink-0" />}
+                      {photo.drive_synced && (
+                        <span title="Aus einem verknüpften Drive-Ordner synchronisiert" className="flex-shrink-0">
+                          <HardDrive className="w-3.5 h-3.5 text-stone-500" />
+                        </span>
+                      )}
                       <p className="text-sm text-stone-200 truncate">{photo.title || 'Ohne Titel'}</p>
                     </div>
                     <p className="text-xs text-stone-500 truncate">{photo.preview_url}</p>
