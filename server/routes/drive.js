@@ -181,16 +181,40 @@ async function forwardDriveError(driveRes, res, fallback) {
   res.status(driveRes.status).json({ error: message });
 }
 
-adminDriveRouter.get('/drive/folders', async (_req, res) => {
+// Lists the direct subfolders of parent_id (default: Drive root) — a real
+// tree the admin navigates one level at a time, rather than every folder
+// in the whole account dumped flat (the previous behaviour, which made
+// deeply-nested folder structures unusable).
+adminDriveRouter.get('/drive/folders', async (req, res) => {
   const accessToken = await getValidAccessToken();
   if (!accessToken) return res.status(401).json({ error: 'Google Drive not connected' });
-  const query = encodeURIComponent("mimeType='application/vnd.google-apps.folder' and trashed=false");
+  const parentId = String(req.query.parent_id || 'root');
+  const query = encodeURIComponent(
+    `'${parentId}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false`,
+  );
   const driveRes = await fetch(
     `https://www.googleapis.com/drive/v3/files?q=${query}&fields=files(id,name)&orderBy=name&pageSize=200&${SHARED_DRIVE_PARAMS}`,
     { headers: { Authorization: `Bearer ${accessToken}` } },
   );
   if (!driveRes.ok) return forwardDriveError(driveRes, res, 'Ordner konnten nicht geladen werden.');
-  res.json(await driveRes.json());
+  const data = await driveRes.json();
+  let folders = data.files ?? [];
+
+  // At the root level, also surface any Shared Drives the account belongs
+  // to as top-level entries — a Shared Drive's own id doubles as its root
+  // folder's id for files.list "parents" purposes, so navigating into one
+  // of these works exactly like navigating into a My Drive folder.
+  if (parentId === 'root') {
+    const drivesRes = await fetch(
+      'https://www.googleapis.com/drive/v3/drives?fields=drives(id,name)&pageSize=100',
+      { headers: { Authorization: `Bearer ${accessToken}` } },
+    );
+    if (drivesRes.ok) {
+      const drivesData = await drivesRes.json();
+      folders = [...folders, ...(drivesData.drives ?? [])];
+    }
+  }
+  res.json({ files: folders });
 });
 
 adminDriveRouter.get('/drive/files', async (req, res) => {

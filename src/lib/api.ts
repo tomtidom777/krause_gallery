@@ -219,7 +219,8 @@ export const driveApi = {
   status: () => get<{ connected: boolean }>('/admin/drive/status'),
   connectUrl: () => `${API_BASE}/admin/drive/connect`,
   disconnect: () => post<{ ok: true }>('/admin/drive/disconnect'),
-  folders: () => get<{ files: DriveFolder[] }>('/admin/drive/folders'),
+  folders: (parentId?: string) =>
+    get<{ files: DriveFolder[] }>(`/admin/drive/folders${parentId ? `?parent_id=${encodeURIComponent(parentId)}` : ''}`),
   files: (q: string) => get<{ files: Array<{ id: string; name: string; mimeType: string }> }>(`/admin/drive/files?q=${encodeURIComponent(q)}`),
   imageUrl: (fileId: string, size: 'thumbnail' | 'full') => `${API_BASE}/drive/image?file_id=${fileId}&size=${size}`,
   pickerConfig: () => get<{ apiKey: string; accessToken: string }>('/admin/drive/picker-config'),
