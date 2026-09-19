@@ -21,12 +21,20 @@ select.modal-input option {
 
 html {
   scroll-behavior: smooth;
+  overflow-x: hidden;
 }
 
 body {
   font-family: 'Inter', system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  /* Backstop against any future layout accidentally overflowing
+     horizontally (e.g. an unwrapped row of nav links) -- without this,
+     the page background defaults to white and briefly/partially shows
+     through past the dark app container's edge instead of just being
+     clipped. */
+  overflow-x: hidden;
+  background-color: #0a0a0a;
 }
 
 /* Hide scrollbar for lightbox etc. */

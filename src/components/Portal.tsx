@@ -226,7 +226,7 @@ export function Portal({
             />
             <span className="text-xs text-stone-500 tracking-widest uppercase">krause.productions</span>
           </div>
-          <div className="flex items-center gap-6 text-xs text-stone-500">
+          <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs text-stone-500">
             <button onClick={() => navigate('home')} className="hover:text-stone-300">Home</button>
             <button onClick={() => navigate('galleries')} className="hover:text-stone-300">Galerien</button>
             <button onClick={() => navigate('portfolio')} className="hover:text-stone-300">Portfolio</button>
