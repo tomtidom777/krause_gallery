@@ -341,14 +341,21 @@ on the server touches the image bytes, so there's no image processing
 dependency and no cache to manage.
 
 Size is expressed as a percentage of *each individual photo's own
-rendered height* (`watermark_size`, e.g. 15 = the watermark's height is
-15% of that photo's height) using CSS container query units (`cqh`/`cqw`,
+rendered width* (`watermark_size`, e.g. 15 = the watermark's height is
+15% of that photo's width) using CSS container query units (`cqw`/`cqh`,
 `container-type: size` on the overlay div) rather than a couple of fixed
 viewport-breakpoint sizes — the earlier fixed-size approach looked
 inconsistent across a masonry grid of differently sized/cropped photos
-(especially Drive-sourced ones with varying resolutions). Text size is
-additionally capped by container-query *width* (`min(Xcqh, 55cqw)`) so
-it can't badly overflow on extreme aspect-ratio photos.
+(especially Drive-sourced ones with varying resolutions). Width, not
+height, is the sizing basis: the gallery/portfolio grids (`GalleryView.tsx`,
+`PortfolioSection.tsx`) render photos at a fixed column width with height
+following each photo's own aspect ratio, so an earlier height-based version
+of this made landscape photos (shorter rendered height) show a visibly
+smaller watermark than portrait ones at the very same column width — width
+is the dimension that's actually consistent across differently-oriented
+photos there. The other axis is only used as a safety cap (`min(Xcqw,
+60cqh)` for an image watermark, `min(Xcqw, 45cqh)` for text) so an extreme
+short/wide panorama can't let the watermark overflow its own height.
 
 Watermarking is **per-photo**, both in galleries (`gallery_photos.watermark_enabled`)
 and in the portfolio (`portfolio_images.watermark_enabled`) — there's no
