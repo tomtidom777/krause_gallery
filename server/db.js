@@ -179,7 +179,11 @@ Es findet auf dieser Website kein Einsatz von Google Analytics, Facebook-Pixel, 
 
 Zur Verwaltung von Foto- und Videomaterial nutzt der Betreiber im internen Administrationsbereich optional Google Drive. Dort abgelegte Dateien werden serverseitig abgerufen und zwischengespeichert, bevor sie auf der Website angezeigt werden — der Browser der Websitebesucher stellt zu keinem Zeitpunkt eine eigene Verbindung zu Google-Servern her. Es werden dabei keine personenbezogenen Daten von Websitebesuchern an Google übermittelt.
 
-6. Kontaktaufnahme per E-Mail, WhatsApp und Instagram
+6. Aktivitätsprotokoll bei Galerien
+
+Für den internen Gebrauch protokolliert der Betreiber im Administrationsbereich, wann ein Foto oder eine ZIP-Datei aus einer Galerie heruntergeladen wurde und wann eine passwortgeschützte Galerie mit dem richtigen Passwort entsperrt wurde. Gespeichert werden dabei ausschließlich der Galerie- und Dateiname sowie der Zeitpunkt — keine IP-Adresse, kein Cookie, kein Browser- oder Gerätekennzeichen und keine sonstigen Daten, die Sie unmittelbar als Person identifizieren. Rechtsgrundlage ist das berechtigte Interesse des Betreibers, den Zugriff auf privat geteilte Galerien nachvollziehen zu können (Art. 6 Abs. 1 lit. f DSGVO). Bei einer Galerie, die gezielt nur an eine bestimmte Person weitergegeben wurde, kann der Betreiber allein durch dieses eigene Wissen (wem der Link bzw. das Passwort mitgeteilt wurde) auf die Identität der zugreifenden Person schließen — die Protokolldaten selbst enthalten eine solche Zuordnung jedoch nicht. Es werden die letzten 500 Einträge aufbewahrt; ältere werden automatisch gelöscht.
+
+7. Kontaktaufnahme per E-Mail, WhatsApp und Instagram
 
 Auf dieser Website werden lediglich Links bereitgestellt, über die Sie uns außerhalb der Website direkt kontaktieren können. Es gibt kein Kontaktformular auf der Website — über die Website selbst werden keine Nachrichteninhalte gespeichert oder verarbeitet.
 
@@ -191,11 +195,11 @@ Instagram: Sie können uns zudem über unser Instagram-Profil (@krause.productio
 
 Auf den technischen Ablauf und Umfang der Datenverarbeitung durch WhatsApp und Instagram/Meta haben wir keinen Einfluss.
 
-7. Veröffentlichung von Foto- und Videomaterial
+8. Veröffentlichung von Foto- und Videomaterial
 
 Ein Teil der auf dieser Website gezeigten Fotos und Videos entsteht im Rahmen von Veranstaltungen (z.B. Konzerten) und kann erkennbare Personen zeigen. Die Veröffentlichung solcher Aufnahmen erfolgt im Rahmen der jeweiligen Vereinbarung mit Veranstaltern/Auftraggebern bzw. auf Grundlage berechtigter Interessen im Sinne von Art. 6 Abs. 1 lit. f DSGVO unter Berücksichtigung des Kunsturhebergesetzes (KUG). Sollten Sie auf einer hier veröffentlichten Aufnahme erkennbar abgebildet sein und der Veröffentlichung widersprechen wollen, wenden Sie sich bitte an die oben genannte Kontaktadresse — wir werden Ihr Anliegen zeitnah prüfen.
 
-8. Aktualität und Änderung dieser Datenschutzerklärung
+9. Aktualität und Änderung dieser Datenschutzerklärung
 
 Durch die Weiterentwicklung dieser Website oder Änderungen gesetzlicher Vorgaben kann es notwendig werden, diese Datenschutzerklärung anzupassen.`;
 
