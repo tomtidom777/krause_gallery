@@ -339,34 +339,19 @@ function HomeSection({ settings, navigate }: { settings: SiteSettings | null; na
       )}
 
       {(s?.about_email || s?.about_phone || s?.about_whatsapp) && (
-        <div className="flex items-center justify-center gap-2 flex-wrap mb-10">
-          {s?.about_email && (
-            <a
-              href={`mailto:${s.about_email}`}
-              className="flex items-center gap-1.5 text-xs text-stone-300 border border-white/15 rounded-full px-3.5 py-1.5 hover:border-white/30 hover:text-white transition-colors"
-            >
-              <Mail className="w-3.5 h-3.5" /> {s.about_email}
-            </a>
-          )}
-          {s?.about_phone && (
-            <a
-              href={`tel:${s.about_phone}`}
-              className="flex items-center gap-1.5 text-xs text-stone-300 border border-white/15 rounded-full px-3.5 py-1.5 hover:border-white/30 hover:text-white transition-colors"
-            >
-              <Phone className="w-3.5 h-3.5" /> {s.about_phone.replace(/^\+49/, '0')}
-            </a>
-          )}
-          {s?.about_whatsapp && (
-            <a
-              href={whatsAppLink(s.about_whatsapp)}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center gap-1.5 text-xs text-stone-300 border border-white/15 rounded-full px-3.5 py-1.5 hover:border-white/30 hover:text-white transition-colors"
-            >
-              <MessageCircle className="w-3.5 h-3.5" /> WhatsApp
-            </a>
-          )}
-        </div>
+        <button
+          onClick={() => navigate('about')}
+          className="w-full flex items-center gap-4 bg-white/[0.03] border border-white/10 rounded-xl p-4 hover:border-white/20 transition-all text-left mb-10"
+        >
+          <div className="w-10 h-10 rounded-full bg-white/5 flex items-center justify-center flex-shrink-0">
+            <Mail className="w-4 h-4 text-stone-300" />
+          </div>
+          <div className="flex-1">
+            <p className="text-stone-100 text-sm font-medium">Kontakt</p>
+            <p className="text-stone-500 text-xs">E-Mail, Telefon, WhatsApp</p>
+          </div>
+          <ArrowRight className="w-4 h-4 text-stone-500 flex-shrink-0" />
+        </button>
       )}
 
       {taglineLines.length > 0 && (
@@ -517,7 +502,7 @@ function AboutSection({ settings }: { settings: SiteSettings | null }) {
             </div>
             <div>
               <p className="text-xs text-stone-500 tracking-wide uppercase mb-0.5">WhatsApp</p>
-              <p className="text-stone-200 text-sm">{s.about_whatsapp.replace(/^\+49/, '0')}</p>
+              <p className="text-stone-200 text-sm">{whatsAppLink(s.about_whatsapp).replace(/^https?:\/\//, '')}</p>
             </div>
           </a>
         )}
