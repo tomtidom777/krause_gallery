@@ -257,6 +257,18 @@ or delete the whole folder, it rebuilds itself from Drive automatically.
 Lives at `data/drive-cache/` by default; in Docker it's its own mountable
 volume via `DRIVE_CACHE_HOST_DIR` (`.env`), same pattern as `MEDIA_HOST_DIR`.
 
+Thumbnails are handled entirely separately in that same proxy and never
+require Drive to be "connected" at all — they come from Google's public,
+unauthenticated thumbnail endpoint (`drive.google.com/thumbnail?id=...`),
+retried once on failure and, if that keeps failing, falls back to the
+authenticated Drive API's own `thumbnailLink` metadata field. This matters
+because a burst of many thumbnails at once (e.g. right after syncing 50+
+photos from a linked folder) or a file whose thumbnail Drive hasn't
+finished generating yet can transiently fail — and because that endpoint
+doesn't need our OAuth token at all, thumbnails must never depend on
+`getValidAccessToken()` succeeding (a bug fixed after it caused every
+thumbnail to break at once whenever the Drive token happened to be stale).
+
 ## Watermarking (optional)
 The admin area's "Wasserzeichen" tab configures one watermark globally —
 either an uploaded image (ideally a transparent PNG logo/signature) or a
