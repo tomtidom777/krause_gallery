@@ -128,6 +128,7 @@ export type SiteSettings = {
   impressum_text: string;
   favicon_url: string;
   datenschutz_text: string;
+  site_title: string;
   updated_at: string;
 };
 

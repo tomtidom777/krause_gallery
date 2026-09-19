@@ -240,15 +240,20 @@ it is editable in Admin → Startseite → "Homepage"/"Kontakt-Seite" —
 Instagram/email/phone/WhatsApp come from the same `about_*` fields used
 by the Kontakt page, so they only need to be set once.
 
-## Favicon
-The browser tab icon comes from `site_settings.favicon_url`, applied at
-runtime (`src/lib/favicon.ts`, called from `App.tsx` on load) since it's
-an SPA with one static `index.html` — changing it in Admin → Startseite →
-"Browser-Tab-Icon" (upload via the same `/api/admin/uploads` endpoint used
-for cover images) takes effect without a rebuild. Seeded by default with
-the shipped `public/assets/images/favicon-kp.png` (the "k/p" logo); `index.html`
-also points its static `<link rel="icon">` there directly, so the icon is
-already correct on the very first paint, before the JS above can even run.
+## Favicon and browser tab title
+Both the tab icon and tab title are editable in Admin → Startseite →
+"Browser-Tab", applied at runtime in `App.tsx` on load — the app is an
+SPA with one static `index.html`, so changing either takes effect without
+a rebuild:
+- The icon comes from `site_settings.favicon_url` (`src/lib/favicon.ts`),
+  uploadable via the same `/api/admin/uploads` endpoint used for cover
+  images. Seeded by default with the shipped
+  `public/assets/images/favicon-kp.png` (the "k/p" logo); `index.html`
+  also points its static `<link rel="icon">` there directly, so it's
+  already correct on the very first paint, before the JS above can run.
+- The title comes from `site_settings.site_title` (applied via
+  `document.title =`), defaulting to `KRAUSE Gallery — krause.productions`
+  (also `index.html`'s static `<title>`, for the same first-paint reason).
 
 ## Impressum
 A free-text Impressum page (`site_settings.impressum_text`, edited as a
