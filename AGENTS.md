@@ -260,6 +260,19 @@ CAPS (`VOR- UND NACHNAME`, `STRASSE UND HAUSNUMMER`, ...) so they're easy
 to find and replace with real data — never invented/guessed, since it's
 legal content the site owner has to supply themselves.
 
+## Datenschutzerklärung
+A free-text privacy policy page (`site_settings.datenschutz_text`, edited
+as a plain textarea in Admin → Startseite → "Datenschutzerklärung") is
+publicly reachable at `#datenschutz` and linked from the footer, same
+pattern as the Impressum. Pre-filled once (on first migration/boot, only
+while the field is still empty — `server/db.js`) with a full drafted
+notice reflecting this app's actual data processing (no analytics, no
+contact form, the one admin-only auth cookie, favorites in localStorage,
+Drive as a backend-only tool with no visitor data exposure, and the
+site owner's real contact/hosting details) rather than a generic
+boilerplate — worth a lawyer's review before relying on it, especially the
+section on photos of identifiable people at events.
+
 ## Notes
 - The app uses hash-based routing (`#admin`, `#portfolio`, `#galleries`, `#about`).
 - Backend routes live in `server/routes/`; the frontend talks to them through

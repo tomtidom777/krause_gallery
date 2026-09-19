@@ -79,6 +79,7 @@ CREATE TABLE IF NOT EXISTS site_settings (
   drive_cache_quota_mb INTEGER NOT NULL DEFAULT 5120,
   impressum_text TEXT NOT NULL DEFAULT '',
   favicon_url TEXT NOT NULL DEFAULT '',
+  datenschutz_text TEXT NOT NULL DEFAULT '',
   updated_at TEXT NOT NULL
 );
 
