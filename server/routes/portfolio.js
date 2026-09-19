@@ -90,6 +90,16 @@ adminPortfolioRouter.put('/portfolio/images/:id', (req, res) => {
   res.json(mapPortfolioImage(db.prepare('SELECT * FROM portfolio_images WHERE id = ?').get(image.id)));
 });
 
+// Batch delete -- distinct route from /images/:id below (no id segment),
+// so removing several entries at once doesn't need one request per entry.
+adminPortfolioRouter.delete('/portfolio/images', (req, res) => {
+  const ids = Array.isArray(req.body?.imageIds) ? req.body.imageIds.filter((id) => typeof id === 'string') : [];
+  if (ids.length === 0) return res.status(400).json({ error: 'missing_image_ids' });
+  const placeholders = ids.map(() => '?').join(',');
+  const result = db.prepare(`DELETE FROM portfolio_images WHERE id IN (${placeholders})`).run(...ids);
+  res.json({ ok: true, deleted: result.changes });
+});
+
 adminPortfolioRouter.delete('/portfolio/images/:id', (req, res) => {
   const result = db.prepare('DELETE FROM portfolio_images WHERE id = ?').run(req.params.id);
   if (result.changes === 0) return res.status(404).json({ error: 'not_found' });

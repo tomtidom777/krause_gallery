@@ -357,6 +357,25 @@ adminGalleriesRouter.put('/galleries/:id/photos/:photoId', (req, res) => {
   res.json(mapPhoto(db.prepare('SELECT * FROM gallery_photos WHERE id = ?').get(photo.id)));
 });
 
+// Batch delete -- distinct route from /photos/:photoId below (no id
+// segment), so removing several photos at once doesn't need one request
+// (and one client-side list refresh) per photo.
+adminGalleriesRouter.delete('/galleries/:id/photos', (req, res) => {
+  const ids = Array.isArray(req.body?.photoIds) ? req.body.photoIds.filter((id) => typeof id === 'string') : [];
+  if (ids.length === 0) return res.status(400).json({ error: 'missing_photo_ids' });
+  const placeholders = ids.map(() => '?').join(',');
+  const photos = db
+    .prepare(`SELECT * FROM gallery_photos WHERE gallery_id = ? AND id IN (${placeholders})`)
+    .all(req.params.id, ...ids);
+  db.prepare(`DELETE FROM gallery_photos WHERE gallery_id = ? AND id IN (${placeholders})`).run(req.params.id, ...ids);
+  // Same local-file cleanup as the single-photo delete below.
+  photos.forEach((photo) => {
+    deleteMediaFileIfLocal(photo.preview_url);
+    deleteMediaFileIfLocal(photo.original_url);
+  });
+  res.json({ ok: true, deleted: photos.length });
+});
+
 adminGalleriesRouter.delete('/galleries/:id/photos/:photoId', (req, res) => {
   const photo = db
     .prepare('SELECT * FROM gallery_photos WHERE id = ? AND gallery_id = ?')
