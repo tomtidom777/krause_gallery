@@ -10,6 +10,10 @@ import { CoverBanner } from '@/components/CoverBanner';
 
 type Route = 'home' | 'portfolio' | 'galleries' | 'about' | 'admin' | 'gallery' | 'impressum' | 'datenschutz';
 
+// Used until site_settings.logo_url loads (or if it's still empty on an
+// older database) — the shipped krause.productions logo.
+const DEFAULT_LOGO_URL = '/assets/images/WhatsApp_Image_2026-09-08_at_21.28.09-removebg-preview_(1).png';
+
 // WhatsApp deep links use digits only (no "+", spaces, dashes, ...).
 function whatsAppLink(number: string): string {
   return `https://wa.me/${number.replace(/[^0-9]/g, '')}`;
@@ -71,52 +75,53 @@ export function Portal({
   return (
     <div className="min-h-screen bg-[#0a0a0a] text-stone-100">
       {/* Header */}
-      <header className="fixed top-0 left-0 right-0 z-40 bg-[#0a0a0a]/85 backdrop-blur-md border-b border-white/5">
-        <div className="max-w-7xl mx-auto px-6 lg:px-10 h-20 flex items-center justify-between">
-          <button onClick={() => navigate('home')} className="flex items-center gap-3 group">
-            <img
-              src="/assets/images/WhatsApp_Image_2026-09-08_at_21.28.09-removebg-preview_(1).png"
-              alt="krause.productions"
-              className="h-9 w-auto brightness-0 invert"
-            />
-            <div className="hidden sm:block leading-tight text-left">
-              <div className="text-[11px] tracking-[0.3em] text-stone-400 uppercase">krause.productions</div>
-              <div className="text-lg font-light tracking-[0.2em] uppercase">Gallery</div>
-            </div>
-          </button>
-
-          <nav className="hidden md:flex items-center gap-10">
-            {navItems.map((n) => (
-              <button
-                key={n.key}
-                onClick={() => navigate(n.key)}
-                className={`text-sm tracking-[0.15em] uppercase transition-colors ${
-                  route === n.key ? 'text-white' : 'text-stone-400 hover:text-stone-200'
-                }`}
-              >
-                {n.label}
-              </button>
-            ))}
-            <button
-              onClick={() => setShowFavorites(true)}
-              className="text-stone-400 hover:text-stone-200 transition-colors"
-              aria-label="Favoriten"
-            >
-              <Heart className="w-5 h-5" />
+      <header className="fixed top-0 left-0 right-0 z-40 border-b border-white/5">
+        <div className="bg-[#0a0a0a]/85 backdrop-blur-md">
+          <div className="max-w-7xl mx-auto px-6 lg:px-10 h-20 flex items-center justify-between">
+            <button onClick={() => navigate('home')} className="flex items-center gap-3 group">
+              <img
+                src={siteSettings?.logo_url || DEFAULT_LOGO_URL}
+                alt="krause.productions"
+                className="h-9 w-auto brightness-0 invert"
+              />
+              <div className="hidden sm:block leading-tight text-left">
+                <div className="text-xl font-light tracking-[0.2em] uppercase">krause.productions</div>
+              </div>
             </button>
-          </nav>
 
-          <button
-            className="md:hidden text-stone-200"
-            onClick={() => setMenuOpen(!menuOpen)}
-            aria-label="Menü"
-          >
-            {menuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
-          </button>
+            <nav className="hidden md:flex items-center gap-10">
+              {navItems.map((n) => (
+                <button
+                  key={n.key}
+                  onClick={() => navigate(n.key)}
+                  className={`text-sm tracking-[0.15em] uppercase transition-colors ${
+                    route === n.key ? 'text-white' : 'text-stone-400 hover:text-stone-200'
+                  }`}
+                >
+                  {n.label}
+                </button>
+              ))}
+              <button
+                onClick={() => setShowFavorites(true)}
+                className="text-stone-400 hover:text-stone-200 transition-colors"
+                aria-label="Favoriten"
+              >
+                <Heart className="w-5 h-5" />
+              </button>
+            </nav>
+
+            <button
+              className="md:hidden text-stone-200"
+              onClick={() => setMenuOpen(!menuOpen)}
+              aria-label="Menü"
+            >
+              {menuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
+            </button>
+          </div>
         </div>
 
         {menuOpen && (
-          <div className="md:hidden border-t border-white/5 px-6 py-4 space-y-3">
+          <div className="md:hidden bg-[#0a0a0a] border-t border-white/5 px-6 py-4 space-y-3">
             {navItems.map((n) => (
               <button
                 key={n.key}
@@ -220,7 +225,7 @@ export function Portal({
         <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <img
-              src="/assets/images/WhatsApp_Image_2026-09-08_at_21.28.09-removebg-preview_(1).png"
+              src={siteSettings?.logo_url || DEFAULT_LOGO_URL}
               alt="krause.productions"
               className="h-7 w-auto brightness-0 invert opacity-60"
             />
@@ -321,7 +326,7 @@ function HomeSection({ settings, navigate }: { settings: SiteSettings | null; na
   return (
     <section className="px-6 py-16 max-w-lg mx-auto text-center">
       <img
-        src="/assets/images/WhatsApp_Image_2026-09-08_at_21.28.09-removebg-preview_(1).png"
+        src={s?.logo_url || DEFAULT_LOGO_URL}
         alt="krause.productions"
         className="h-16 w-auto mx-auto mb-6 brightness-0 invert"
       />

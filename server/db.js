@@ -60,6 +60,7 @@ ensureColumn('gallery_photos', 'drive_file_id', 'TEXT');
 ensureColumn('gallery_photos', 'drive_folder_ref_id', 'TEXT');
 ensureColumn('gallery_secrets', 'password_plain', 'TEXT');
 ensureColumn('galleries', 'auto_cover_banner', 'INTEGER NOT NULL DEFAULT 1');
+ensureColumn('site_settings', 'logo_url', "TEXT NOT NULL DEFAULT ''");
 
 // One-time migration: the old model was one drive_folder_id column per
 // gallery; it's now a full gallery_drive_folders table (a gallery can
@@ -116,6 +117,14 @@ db.prepare(
 // above only adds it with an empty string) — never overwrites a favicon an
 // admin already picked.
 db.prepare(`UPDATE site_settings SET favicon_url = '/assets/images/favicon-kp.png' WHERE id = 1 AND favicon_url = ''`).run();
+
+// Same idea for the "logo" shown in the site header, footer and homepage
+// (Portal.tsx) plus the admin header and login screen -- backfills the
+// shipped default so nothing changes visually until an admin uploads their
+// own via Admin -> Startseite -> "Branding".
+db.prepare(
+  `UPDATE site_settings SET logo_url = '/assets/images/WhatsApp_Image_2026-09-08_at_21.28.09-removebg-preview_(1).png' WHERE id = 1 AND logo_url = ''`,
+).run();
 
 // One-time drafted Datenschutzerklärung (GDPR privacy notice), only fills
 // it in while the field is still empty so it never overwrites text an

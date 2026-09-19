@@ -149,6 +149,10 @@ export type SiteSettings = {
   drive_cache_quota_mb: number;
   impressum_text: string;
   favicon_url: string;
+  /** The logo shown in the site header, footer and homepage, plus the admin
+   * header and login screen — defaults to the shipped krause.productions
+   * logo until an admin uploads their own. */
+  logo_url: string;
   datenschutz_text: string;
   site_title: string;
   updated_at: string;

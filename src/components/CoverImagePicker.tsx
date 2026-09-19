@@ -100,9 +100,16 @@ export function CoverImagePicker({
         Generiertes Banner (Name/Ort/Jahr) verwenden, wenn kein Titelbild gesetzt ist
       </label>
       <p className="text-xs text-stone-500 mb-3">
-        {autoBanner
-          ? 'Ohne Titelbild wird ein Banner mit Name, Ort und Jahr angezeigt.'
-          : 'Ohne Titelbild wird stattdessen automatisch das erste Foto der Galerie als Titelbild verwendet.'}
+        {autoBanner ? (
+          'Ohne Titelbild wird ein Banner mit Name, Ort und Jahr angezeigt.'
+        ) : fallbackPreviewUrl ? (
+          'Ohne Titelbild wird stattdessen automatisch das erste Foto der Galerie als Titelbild verwendet.'
+        ) : (
+          <span className="text-amber-400/80">
+            Noch keine Fotos in dieser Galerie — bis eines hochgeladen ist, wird trotzdem
+            das Banner angezeigt.
+          </span>
+        )}
       </p>
 
       {/* Source tabs */}

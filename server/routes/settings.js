@@ -40,6 +40,7 @@ adminSettingsRouter.put('/site-settings', (req, res) => {
     drive_cache_quota_mb = existing.drive_cache_quota_mb,
     impressum_text = existing.impressum_text,
     favicon_url = existing.favicon_url,
+    logo_url = existing.logo_url,
     datenschutz_text = existing.datenschutz_text,
     site_title = existing.site_title,
   } = req.body ?? {};
@@ -61,7 +62,7 @@ adminSettingsRouter.put('/site-settings', (req, res) => {
        home_name = ?, home_location = ?, home_tagline = ?, permalink_base_url = ?,
        watermark_mode = ?, watermark_text = ?, watermark_image_url = ?, watermark_opacity = ?,
        watermark_position = ?, watermark_size = ?, drive_cache_quota_mb = ?, impressum_text = ?,
-       favicon_url = ?, datenschutz_text = ?, site_title = ?, updated_at = ? WHERE id = 1`,
+       favicon_url = ?, logo_url = ?, datenschutz_text = ?, site_title = ?, updated_at = ? WHERE id = 1`,
   ).run(
     hero_title,
     hero_subtitle,
@@ -84,6 +85,7 @@ adminSettingsRouter.put('/site-settings', (req, res) => {
     cacheQuotaMb,
     impressum_text || '',
     (favicon_url || '').trim(),
+    (logo_url || '').trim(),
     datenschutz_text || '',
     (site_title || '').trim() || 'KRAUSE Gallery — krause.productions',
     new Date().toISOString(),

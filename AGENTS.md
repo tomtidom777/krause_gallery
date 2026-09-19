@@ -165,6 +165,14 @@ selected by the admin list query (`ADMIN_GALLERY_SELECT` in
 has no stored plaintext — the admin UI says so and the password must be
 re-set once (Bearbeiten → Passwortschutz) to make it visible.
 
+The password and share-link reveal panels below a `GalleryRow` (and the
+row's own action buttons) live in a `flex` container, not a CSS grid —
+`md:col-span-2` on those panels was a no-op there and made them render as
+a tiny squeezed sibling instead of their own full-width row. Fixed by
+adding `md:flex-wrap` to the row container and `w-full` to the panels,
+which reliably forces a line break in a flex-wrap row regardless of how
+much space the preceding siblings used.
+
 ## Gallery cover images
 Covers can be set three ways in the admin gallery dialog (`CoverImagePicker`):
 a pasted URL, a file uploaded from the admin's PC, or a Google Drive photo.
@@ -188,6 +196,12 @@ whatever is now first if the banner is off. Every gallery-cover render
 `display_cover_url`, not the raw `cover_url`; only the admin edit dialog
 itself (`AdminGalleryModal.tsx`) reads/writes the raw `cover_url`, so
 setting an explicit cover is unaffected by this toggle either way.
+
+Turning the banner off on a gallery with **no photos yet** has nothing to
+fall back to, so the banner keeps showing regardless — `CoverImagePicker`
+calls this out explicitly (an amber note under the checkbox) instead of
+silently looking like the toggle did nothing, since that's exactly what a
+0-photo gallery with the banner disabled looks like from the outside.
 
 ## Google Drive integration (optional)
 The admin area's "Google Drive" tab lets you import photos/videos from Drive
@@ -383,6 +397,17 @@ a rebuild:
   `document.title =`), defaulting to `KRAUSE Gallery — krause.productions`
   (also `index.html`'s static `<title>`, for the same first-paint reason).
 
+## Site logo
+The logo shown top-left in the public header, in the footer, on the
+homepage, and in the admin header/login screen (`site_settings.logo_url`)
+is editable in Admin → Startseite → "Branding", uploaded the same way as
+the favicon. Seeded by default with the shipped krause.productions logo
+file, so nothing changes visually until an admin uploads their own. It's
+always rendered with a `brightness-0 invert` CSS filter (turns it into a
+plain white silhouette) to match the site's dark theme consistently across
+every usage — a non-transparent or colored logo will lose its own colors
+because of this, which the admin UI's help text calls out.
+
 ## Impressum
 A free-text Impressum page (`site_settings.impressum_text`, edited as a
 plain textarea in Admin → Startseite → "Impressum") is publicly reachable
@@ -410,3 +435,19 @@ section on photos of identifiable people at events.
 - The app uses hash-based routing (`#admin`, `#portfolio`, `#galleries`, `#about`).
 - Backend routes live in `server/routes/`; the frontend talks to them through
   `src/lib/api.ts` (no direct DB access from the browser).
+- The admin header (`Admin.tsx`) hides its "Admin / KRAUSE Gallery" text
+  label and the "Portal ansehen"/"Abmelden" button labels below the `sm`
+  breakpoint (icon-only), and the tab bar below it (`Galerien` /
+  `Portfolio` / `Google Drive` / `Startseite` / `Wasserzeichen`) scrolls
+  horizontally instead of wrapping/squeezing tab labels
+  (`overflow-x-auto` + `whitespace-nowrap flex-shrink-0` on each tab) —
+  fixing a mobile layout where the header text wrapped into the fixed
+  header's height and visually collided with the buttons next to it, and
+  the two rightmost tabs were pushed out of the header's actual footprint.
+  The public site header (`Portal.tsx`) already hid its own text label the
+  same way; its mobile dropdown menu panel needs its own explicit opaque
+  background (`bg-[#0a0a0a]`, not inherited from the translucent/blurred
+  top bar) — the backdrop-blur/opacity classes live on an inner wrapper
+  around just the top bar row now, not on `<header>` itself, so the
+  dropdown (a sibling, not a descendant of that blurred wrapper) never
+  picks it up.
