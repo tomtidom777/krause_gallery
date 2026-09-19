@@ -48,7 +48,12 @@ async function fetchPublicThumbnail(fileId) {
 // Authenticated fallback for when the public thumbnail endpoint above
 // keeps failing -- asks the Drive API directly for the file's own
 // thumbnailLink and fetches that instead. Only usable while Drive is
-// actually connected.
+// actually connected. Returns null (not an error) if Drive simply hasn't
+// generated a thumbnail for this file yet -- common for a file that's
+// very recently arrived in Drive (e.g. a phone/camera app finished
+// uploading it minutes ago), especially across a large batch synced at
+// once, where thumbnail generation on Google's side can lag noticeably
+// behind the file itself already being fully readable.
 async function fetchAuthenticatedThumbnail(fileId, accessToken) {
   const metaRes = await fetch(
     `https://www.googleapis.com/drive/v3/files/${fileId}?fields=thumbnailLink&supportsAllDrives=true`,
@@ -59,6 +64,12 @@ async function fetchAuthenticatedThumbnail(fileId, accessToken) {
   if (!meta.thumbnailLink) return null;
   const linkRes = await fetch(meta.thumbnailLink, { headers: { Authorization: `Bearer ${accessToken}` } });
   return linkRes.ok ? linkRes : null;
+}
+
+async function fetchFullImage(fileId, accessToken) {
+  return fetch(`https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
 }
 
 publicDriveRouter.get('/drive/image', async (req, res) => {
@@ -81,6 +92,25 @@ publicDriveRouter.get('/drive/image', async (req, res) => {
       if (fallback) {
         return sendImage(res, fallback.headers.get('content-type'), Buffer.from(await fallback.arrayBuffer()));
       }
+      // Last resort: no thumbnail exists for this file yet on Google's side
+      // at all (not a permissions or rate-limit problem, Drive just hasn't
+      // generated one) -- fetch the full original via the same endpoint
+      // that already works for lightbox viewing and serve that instead of
+      // a broken image. Bigger than an actual thumbnail would be, but a
+      // real (if oversized) photo beats a broken-image icon; browsers
+      // cache it for a day, so this self-corrects to a proper small
+      // thumbnail once Drive catches up and this cache entry expires.
+      const fullRes = await fetchFullImage(fileId, accessToken);
+      if (fullRes.ok) {
+        const buf = Buffer.from(await fullRes.arrayBuffer());
+        const contentType = fullRes.headers.get('content-type');
+        try {
+          writeCached(fileId, buf, contentType ?? 'image/jpeg');
+        } catch (err) {
+          console.error('Drive-Cache: Schreiben fehlgeschlagen:', err);
+        }
+        return sendImage(res, contentType, buf);
+      }
     }
     return res.status(404).send('Thumbnail not available');
   }
@@ -98,9 +128,7 @@ publicDriveRouter.get('/drive/image', async (req, res) => {
   const accessToken = await getValidAccessToken();
   if (!accessToken) return res.status(401).send('Drive not connected');
 
-  const imgRes = await fetch(`https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`, {
-    headers: { Authorization: `Bearer ${accessToken}` },
-  });
+  const imgRes = await fetchFullImage(fileId, accessToken);
   if (!imgRes.ok) return res.status(imgRes.status).send('Image not found');
 
   const contentType = imgRes.headers.get('content-type') ?? 'image/jpeg';
