@@ -4,6 +4,7 @@
 // on Windows, where a missing/broken Python setup is the #1 cause of
 // "npm install" failing for native SQLite bindings).
 import { DatabaseSync } from 'node:sqlite';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -55,6 +56,42 @@ ensureColumn('site_settings', 'datenschutz_text', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('site_settings', 'site_title', "TEXT NOT NULL DEFAULT 'KRAUSE Gallery — krause.productions'");
 ensureColumn('portfolio_images', 'watermark_enabled', "INTEGER NOT NULL DEFAULT 0");
 ensureColumn('gallery_photos', 'watermark_enabled', "INTEGER NOT NULL DEFAULT 0");
+ensureColumn('gallery_photos', 'drive_file_id', 'TEXT');
+ensureColumn('gallery_photos', 'drive_folder_ref_id', 'TEXT');
+
+// One-time migration: the old model was one drive_folder_id column per
+// gallery; it's now a full gallery_drive_folders table (a gallery can
+// mirror several folders). Carries any existing single-folder link
+// forward as a real gallery_drive_folders row -- never dropped, so a
+// rollback to an older version still has drive_folder_id intact.
+const legacyFolderGalleries = db
+  .prepare(`SELECT id, drive_folder_id FROM galleries WHERE drive_folder_id IS NOT NULL AND drive_folder_id != ''`)
+  .all();
+for (const gallery of legacyFolderGalleries) {
+  const already = db
+    .prepare('SELECT 1 FROM gallery_drive_folders WHERE gallery_id = ? AND folder_id = ?')
+    .get(gallery.id, gallery.drive_folder_id);
+  if (already) continue;
+  db.prepare(
+    `INSERT INTO gallery_drive_folders (id, gallery_id, folder_id, folder_name, created_at) VALUES (?, ?, ?, '', ?)`,
+  ).run(crypto.randomUUID(), gallery.id, gallery.drive_folder_id, new Date().toISOString());
+}
+
+// Backfills drive_file_id (extracted from the /api/drive/image?file_id=...
+// proxy URL already stored) onto any pre-existing Drive-sourced photo that
+// predates this column -- purely informational/for the "from Drive" badge
+// in the admin UI, and lets the new sync engine recognize these as already
+// imported (skips re-inserting a duplicate) without retroactively linking
+// them to a specific gallery_drive_folders row, so they're never
+// auto-removed by a mirror sync they were never actually part of.
+const untaggedDrivePhotos = db
+  .prepare(`SELECT id, preview_url, original_url FROM gallery_photos WHERE drive_file_id IS NULL`)
+  .all();
+const backfillFileId = db.prepare('UPDATE gallery_photos SET drive_file_id = ? WHERE id = ?');
+for (const photo of untaggedDrivePhotos) {
+  const match = /[?&]file_id=([^&]+)/.exec(photo.preview_url) || /[?&]file_id=([^&]+)/.exec(photo.original_url);
+  if (match) backfillFileId.run(decodeURIComponent(match[1]), photo.id);
+}
 
 // Seed the singleton settings rows so the app has sane defaults on first run.
 // (No demo galleries/photos are seeded — a fresh deployment starts empty.)

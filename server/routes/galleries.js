@@ -6,8 +6,9 @@ import multer from 'multer';
 import { db } from '../db.js';
 import { env } from '../env.js';
 import { requireAdmin } from '../auth.js';
-import { mapGallery, mapPhoto } from '../lib/serialize.js';
+import { mapGallery, mapPhoto, mapGalleryDriveFolder } from '../lib/serialize.js';
 import { ensureGalleryMediaFolder, deleteMediaFileIfLocal, deleteGalleryMediaFolder } from '../lib/media.js';
+import { syncDriveFolder } from '../lib/driveSync.js';
 
 const GALLERY_SELECT = `
   SELECT g.*,
@@ -392,6 +393,76 @@ adminGalleriesRouter.delete('/galleries/:id/photos/:photoId', (req, res) => {
     deleteMediaFileIfLocal(photo.original_url);
   }
   res.json({ ok: true });
+});
+
+// ---------------------------------------------------------------------------
+// Linked Google Drive folders (server/lib/driveSync.js) -- a gallery can
+// mirror several at once, each individually re-synced or unlinked. Also
+// kept in sync automatically in the background (server/lib/driveAutoSync.js).
+// ---------------------------------------------------------------------------
+
+adminGalleriesRouter.get('/galleries/:id/drive-folders', (req, res) => {
+  const rows = db
+    .prepare('SELECT * FROM gallery_drive_folders WHERE gallery_id = ? ORDER BY created_at')
+    .all(req.params.id);
+  res.json(rows.map(mapGalleryDriveFolder));
+});
+
+adminGalleriesRouter.post('/galleries/:id/drive-folders', async (req, res) => {
+  const gallery = getGalleryRow(req.params.id);
+  if (!gallery) return res.status(404).json({ error: 'not_found' });
+  const { folder_id, folder_name = '' } = req.body ?? {};
+  if (!folder_id) return res.status(400).json({ error: 'missing_folder_id' });
+
+  const already = db
+    .prepare('SELECT 1 FROM gallery_drive_folders WHERE gallery_id = ? AND folder_id = ?')
+    .get(req.params.id, folder_id);
+  if (already) return res.status(409).json({ error: 'Dieser Ordner ist bereits verknüpft.' });
+
+  const id = crypto.randomUUID();
+  db.prepare(
+    `INSERT INTO gallery_drive_folders (id, gallery_id, folder_id, folder_name, created_at) VALUES (?, ?, ?, ?, ?)`,
+  ).run(id, req.params.id, folder_id, folder_name, new Date().toISOString());
+  const folderRef = db.prepare('SELECT * FROM gallery_drive_folders WHERE id = ?').get(id);
+
+  try {
+    const result = await syncDriveFolder(folderRef);
+    res.status(201).json({
+      folder: mapGalleryDriveFolder(db.prepare('SELECT * FROM gallery_drive_folders WHERE id = ?').get(id)),
+      ...result,
+    });
+  } catch (err) {
+    // The folder link itself is created even if this first sync attempt
+    // fails (e.g. a transient Drive error) -- the background auto-sync
+    // will pick it up and retry on its own schedule.
+    res.status(201).json({ folder: mapGalleryDriveFolder(folderRef), inserted: 0, removed: 0, error: err.message });
+  }
+});
+
+adminGalleriesRouter.post('/galleries/:id/drive-folders/:folderRefId/sync', async (req, res) => {
+  const folderRef = db
+    .prepare('SELECT * FROM gallery_drive_folders WHERE id = ? AND gallery_id = ?')
+    .get(req.params.folderRefId, req.params.id);
+  if (!folderRef) return res.status(404).json({ error: 'not_found' });
+  try {
+    const result = await syncDriveFolder(folderRef);
+    res.json(result);
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// Unlinking a folder also removes the photos it mirrored in -- "abmelden"
+// means this source and its content are gone from the gallery, not just
+// that future syncing stops.
+adminGalleriesRouter.delete('/galleries/:id/drive-folders/:folderRefId', (req, res) => {
+  const folderRef = db
+    .prepare('SELECT * FROM gallery_drive_folders WHERE id = ? AND gallery_id = ?')
+    .get(req.params.folderRefId, req.params.id);
+  if (!folderRef) return res.status(404).json({ error: 'not_found' });
+  const result = db.prepare('DELETE FROM gallery_photos WHERE drive_folder_ref_id = ?').run(folderRef.id);
+  db.prepare('DELETE FROM gallery_drive_folders WHERE id = ?').run(folderRef.id);
+  res.json({ ok: true, removedPhotos: result.changes });
 });
 
 export { getGalleryRow, isProtected, listPhotos };

@@ -33,9 +33,24 @@ CREATE TABLE IF NOT EXISTS gallery_photos (
   media_type TEXT NOT NULL DEFAULT 'photo',
   video_url TEXT,
   watermark_enabled INTEGER NOT NULL DEFAULT 0,
+  drive_file_id TEXT,
+  drive_folder_ref_id TEXT REFERENCES gallery_drive_folders(id) ON DELETE SET NULL,
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_gallery_photos_gallery ON gallery_photos(gallery_id);
+
+-- A gallery can mirror several Google Drive folders at once (each tracked
+-- separately, each individually unlinkable). Superseded galleries.drive_folder_id
+-- (kept only for backward compatibility, migrated forward in server/db.js).
+CREATE TABLE IF NOT EXISTS gallery_drive_folders (
+  id TEXT PRIMARY KEY,
+  gallery_id TEXT NOT NULL REFERENCES galleries(id) ON DELETE CASCADE,
+  folder_id TEXT NOT NULL,
+  folder_name TEXT NOT NULL DEFAULT '',
+  last_synced_at TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_gallery_drive_folders_gallery ON gallery_drive_folders(gallery_id);
 
 CREATE TABLE IF NOT EXISTS portfolio_settings (
   id INTEGER PRIMARY KEY CHECK (id = 1),

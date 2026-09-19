@@ -34,6 +34,19 @@ export function mapPhoto(row) {
     media_type: row.media_type,
     video_url: row.video_url,
     watermark_enabled: !!row.watermark_enabled,
+    drive_synced: !!row.drive_file_id,
+    created_at: row.created_at,
+  };
+}
+
+export function mapGalleryDriveFolder(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    gallery_id: row.gallery_id,
+    folder_id: row.folder_id,
+    folder_name: row.folder_name,
+    last_synced_at: row.last_synced_at,
     created_at: row.created_at,
   };
 }

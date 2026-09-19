@@ -1,19 +1,27 @@
 import { useState } from 'react';
 import { driveApi } from '@/lib/api';
 import type { DriveFolder } from '@/lib/api';
-import { HardDrive, RefreshCw, Folder, ChevronRight } from 'lucide-react';
+import { HardDrive, RefreshCw, Folder, ChevronRight, FolderCheck } from 'lucide-react';
 
 type Crumb = { id: string; name: string };
 
 export function DriveFolderPicker({
   onPick,
+  onPickFolder,
+  mode = 'files',
   label = 'Aus Drive hinzufügen',
   mediaFilter = 'all',
   size = 'thumbnail',
   buttonLabel = 'Ausgewähltes Foto hinzufügen',
   multiple = false,
 }: {
-  onPick: (fileId: string, fileName: string, isVideo: boolean) => void | Promise<void>;
+  onPick?: (fileId: string, fileName: string, isVideo: boolean) => void | Promise<void>;
+  /** Only used when mode === 'folder': called with the currently open folder. */
+  onPickFolder?: (folderId: string, folderName: string) => void | Promise<void>;
+  /** 'files' (default) browses into a folder to pick photos/videos inside
+   * it; 'folder' browses the same tree but to link the folder itself
+   * (no file listing is even fetched). */
+  mode?: 'files' | 'folder';
   label?: string;
   /** Restrict the file list to images, videos, or both (default). */
   mediaFilter?: 'all' | 'image' | 'video';
@@ -48,7 +56,9 @@ export function DriveFolderPicker({
     try {
       const [foldersData, filesData] = await Promise.all([
         driveApi.folders(folderId),
-        driveApi.files(`'${folderId || 'root'}' in parents and ${mimeQuery} and trashed=false`),
+        mode === 'folder'
+          ? Promise.resolve({ files: [] })
+          : driveApi.files(`'${folderId || 'root'}' in parents and ${mimeQuery} and trashed=false`),
       ]);
       setSubfolders(foldersData.files ?? []);
       setFiles(filesData.files ?? []);
@@ -89,7 +99,7 @@ export function DriveFolderPicker({
     if (!selectedFile) return;
     const file = files.find((f) => f.id === selectedFile);
     const isVideo = file?.mimeType?.includes('video/') ?? false;
-    onPick(driveApi.imageUrl(selectedFile, size), file?.name ?? 'Media', isVideo);
+    onPick?.(driveApi.imageUrl(selectedFile, size), file?.name ?? 'Media', isVideo);
     setSelectedFile('');
   };
 
@@ -112,7 +122,7 @@ export function DriveFolderPicker({
     for (const id of checkedFiles) {
       const file = files.find((f) => f.id === id);
       const isVideo = file?.mimeType?.includes('video/') ?? false;
-      await onPick(driveApi.imageUrl(id, size), file?.name ?? 'Media', isVideo);
+      await onPick?.(driveApi.imageUrl(id, size), file?.name ?? 'Media', isVideo);
     }
     setCheckedFiles(new Set());
     setAdding(false);
@@ -182,12 +192,22 @@ export function DriveFolderPicker({
             </div>
           )}
 
-          {!loading && subfolders.length === 0 && files.length === 0 && (
+          {!loading && subfolders.length === 0 && files.length === 0 && mode === 'files' && (
             <p className="text-xs text-stone-500">Dieser Ordner ist leer.</p>
           )}
 
+          {mode === 'folder' && path.length > 0 && (
+            <button
+              type="button"
+              onClick={() => onPickFolder?.(path[path.length - 1].id, path[path.length - 1].name)}
+              className="w-full flex items-center justify-center gap-2 text-xs bg-stone-100 text-stone-900 px-3 py-2 rounded-md font-medium hover:bg-white transition-colors"
+            >
+              <FolderCheck className="w-3.5 h-3.5" /> Diesen Ordner verknüpfen: "{path[path.length - 1].name}"
+            </button>
+          )}
+
           {/* Fotos/Videos of the current level */}
-          {files.length > 0 && !multiple && (
+          {mode === 'files' && files.length > 0 && !multiple && (
             <>
               <select
                 value={selectedFile}
@@ -210,7 +230,7 @@ export function DriveFolderPicker({
             </>
           )}
 
-          {files.length > 0 && multiple && (
+          {mode === 'files' && files.length > 0 && multiple && (
             <>
               <div className="flex items-center justify-between text-xs text-stone-400">
                 <span>{checkedFiles.size} von {files.length} ausgewählt</span>

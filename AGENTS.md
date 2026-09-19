@@ -195,7 +195,50 @@ When adding photos/videos to a gallery or the portfolio, this picker lets
 you check several files in the current folder and add them all in one go
 (`multiple` prop, checkbox list). The cover image picker
 (`CoverImagePicker.tsx`) keeps single-selection only, since a gallery has
-exactly one cover.
+exactly one cover. `DriveFolderPicker.tsx` also has a `mode="folder"`
+variant (`onPickFolder`) that reuses the same tree navigation but to link
+a folder itself rather than pick files inside it — used by the "linked
+Drive folders" feature below.
+
+### Linked Drive folders (dynamic, auto-syncing)
+A gallery can mirror several Google Drive folders at once, managed in its
+"Fotos"-Dialog (`AdminPhotos.tsx`, "Verknüpfte Drive-Ordner" section) —
+add via the folder-tree picker, see each linked folder's last-sync time,
+manually re-sync one or all of them, or unlink one (`gallery_drive_folders`
+table; `GET/POST /admin/galleries/:id/drive-folders`,
+`POST .../drive-folders/:folderRefId/sync`,
+`DELETE .../drive-folders/:folderRefId`).
+
+It's a real *mirror*, not a one-shot import: `server/lib/driveSync.js`'s
+`syncDriveFolder()` diffs a folder's current Drive contents against what
+was previously imported *for that specific folder link*
+(`gallery_photos.drive_folder_ref_id`) — new files are added, and files no
+longer in Drive are removed from the gallery again. This runs automatically
+in the background every ~15 minutes for every linked folder across every
+gallery (`server/lib/driveAutoSync.js`, started from `server/index.js`),
+in addition to the manual "jetzt synchronisieren" buttons, which call the
+same function. Unlinking a folder ("abmelden") deletes the photos it
+mirrored in too — the source and its content are meant to be gone
+together, not just future syncing stopped.
+
+Only photos actually inserted *by a given folder link* are ever touched by
+that link's sync or unlink — a manually pasted URL, a PC upload, or an
+individually Drive-picked file (`drive_file_id` set but
+`drive_folder_ref_id` left `NULL`) is never auto-removed or swept up by an
+unlink, regardless of which Drive file it happens to point at. Drive-synced
+photos show a small Drive icon next to their title in the admin photo list
+(`GalleryPhoto.drive_synced`, derived from `drive_file_id` being set) so
+it's clear at a glance which ones are live-managed.
+
+This superseded the older one-folder-per-gallery model
+(`galleries.drive_folder_id`, a single insert-only sync with no removal or
+visibility into what was linked) — that column is kept for backward
+compatibility but no longer written to; any gallery that had it set is
+migrated forward into a `gallery_drive_folders` row on first boot after
+upgrading (`server/db.js`), with its already-imported photos tagged with
+`drive_file_id` (so a resync never re-imports them as duplicates) but
+deliberately left without `drive_folder_ref_id` (so they're never
+retroactively swept into auto-removal by a mirror they didn't ship with).
 
 ### Local cache of Drive originals
 Full-resolution Drive images (the "original" size used for lightbox
