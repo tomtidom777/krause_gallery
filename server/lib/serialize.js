@@ -113,6 +113,7 @@ export function mapSiteSettings(row) {
     drive_cache_quota_mb: row.drive_cache_quota_mb ?? 5120,
     impressum_text: row.impressum_text ?? '',
     favicon_url: row.favicon_url ?? '',
+    logo_url: row.logo_url ?? '',
     datenschutz_text: row.datenschutz_text ?? '',
     site_title: row.site_title ?? '',
     updated_at: row.updated_at,

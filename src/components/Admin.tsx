@@ -15,6 +15,9 @@ import { Lock, EyeOff, LogOut, LayoutGrid, Briefcase, Eye, HardDrive, RefreshCw,
 type Route = 'portfolio' | 'galleries' | 'about' | 'admin';
 type Tab = 'galleries' | 'portfolio' | 'drive' | 'site' | 'watermark';
 
+// Used until site_settings.logo_url loads -- the shipped krause.productions logo.
+const DEFAULT_LOGO_URL = '/assets/images/WhatsApp_Image_2026-09-08_at_21.28.09-removebg-preview_(1).png';
+
 export function Admin({
   authenticated,
   authReady,
@@ -35,6 +38,7 @@ export function Admin({
   const [driveConnected, setDriveConnected] = useState(false);
   const [driveChecking, setDriveChecking] = useState(false);
   const [permalinkBaseUrl, setPermalinkBaseUrl] = useState('');
+  const [logoUrl, setLogoUrl] = useState('');
 
   const fetchGalleries = async () => {
     setLoading(true);
@@ -53,7 +57,10 @@ export function Admin({
     checkDriveStatus();
     siteSettingsApi
       .get()
-      .then((s) => setPermalinkBaseUrl(s?.permalink_base_url ?? ''))
+      .then((s) => {
+        setPermalinkBaseUrl(s?.permalink_base_url ?? '');
+        setLogoUrl(s?.logo_url ?? '');
+      })
       .catch(() => setPermalinkBaseUrl(''));
   }, [authenticated]);
 
@@ -122,27 +129,27 @@ export function Admin({
         <div className="max-w-7xl mx-auto px-6 lg:px-10 h-20 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <img
-              src="/assets/images/WhatsApp_Image_2026-09-08_at_21.28.09-removebg-preview_(1).png"
+              src={logoUrl || DEFAULT_LOGO_URL}
               alt="krause.productions"
               className="h-8 w-auto brightness-0 invert"
             />
-            <div className="leading-tight">
+            <div className="hidden sm:block leading-tight">
               <div className="text-[10px] tracking-[0.3em] text-stone-400 uppercase">Admin</div>
               <div className="text-base font-light tracking-[0.15em] uppercase">KRAUSE Gallery</div>
             </div>
           </div>
-          <div className="flex items-center gap-6">
+          <div className="flex items-center gap-4 sm:gap-6">
             <button
               onClick={() => navigate('galleries')}
               className="text-xs text-stone-400 hover:text-stone-200 flex items-center gap-1.5 transition-colors"
             >
-              <Eye className="w-4 h-4" /> Portal ansehen
+              <Eye className="w-4 h-4" /> <span className="hidden sm:inline">Portal ansehen</span>
             </button>
             <button
               onClick={handleSignOut}
               className="text-xs text-stone-400 hover:text-red-400 flex items-center gap-1.5 transition-colors"
             >
-              <LogOut className="w-4 h-4" /> Abmelden
+              <LogOut className="w-4 h-4" /> <span className="hidden sm:inline">Abmelden</span>
             </button>
           </div>
         </div>
@@ -150,7 +157,7 @@ export function Admin({
 
       <main className="pt-20 px-6 lg:px-10 py-10 max-w-7xl mx-auto">
         {/* Tabs */}
-        <div className="flex items-center gap-1 mb-8 border-b border-white/5">
+        <div className="flex items-center gap-1 mb-8 border-b border-white/5 overflow-x-auto">
           <TabButton active={tab === 'galleries'} onClick={() => setTab('galleries')} icon={<LayoutGrid className="w-4 h-4" />} label="Galerien" />
           <TabButton active={tab === 'portfolio'} onClick={() => setTab('portfolio')} icon={<Briefcase className="w-4 h-4" />} label="Portfolio" />
           <TabButton active={tab === 'drive'} onClick={() => setTab('drive')} icon={<HardDrive className="w-4 h-4" />} label="Google Drive" />
@@ -284,7 +291,7 @@ function TabButton({
   return (
     <button
       onClick={onClick}
-      className={`flex items-center gap-2 px-4 py-3 text-sm tracking-wide border-b-2 transition-colors ${
+      className={`flex items-center gap-2 px-4 py-3 text-sm tracking-wide border-b-2 whitespace-nowrap flex-shrink-0 transition-colors ${
         active
           ? 'border-stone-100 text-white'
           : 'border-transparent text-stone-400 hover:text-stone-200'
@@ -337,7 +344,7 @@ function GalleryRow({
   };
 
   return (
-    <div className="bg-white/[0.02] border border-white/5 rounded-xl p-4 flex flex-col md:flex-row md:items-center gap-4">
+    <div className="bg-white/[0.02] border border-white/5 rounded-xl p-4 flex flex-col md:flex-row md:flex-wrap md:items-center gap-4">
       <div className="flex items-center gap-4 flex-1 min-w-0">
         {gallery.display_cover_url ? (
           <img src={gallery.display_cover_url} alt="" className="w-16 h-16 rounded-lg object-cover flex-shrink-0" />
@@ -388,7 +395,7 @@ function GalleryRow({
         <ActionBtn label={gallery.published ? 'Verstecken' : 'Veröffentlichen'} onClick={onTogglePublished} />
         <button
           onClick={() => { if (gallery.share_token) setShowLink(!showLink); else onCreateLink(); }}
-          className="text-xs px-3 py-1.5 rounded-md border border-white/10 text-stone-300 hover:bg-white/5 transition-colors flex items-center gap-1.5"
+          className="text-xs px-3 py-1.5 rounded-md border border-white/10 text-stone-300 hover:bg-white/5 transition-colors flex items-center gap-1.5 whitespace-nowrap"
         >
           <Link2 className="w-3 h-3" /> {gallery.share_token ? 'Link' : 'Link erstellen'}
         </button>
@@ -396,7 +403,7 @@ function GalleryRow({
       </div>
 
       {showLink && gallery.share_token && (
-        <div className="md:col-span-2 flex items-center gap-2 bg-white/[0.02] border border-white/5 rounded-lg p-3">
+        <div className="w-full flex items-center gap-2 bg-white/[0.02] border border-white/5 rounded-lg p-3">
           <input
             readOnly
             value={shareUrl}
@@ -413,7 +420,7 @@ function GalleryRow({
       )}
 
       {showPassword && gallery.protected && (
-        <div className="md:col-span-2 flex items-center gap-2 bg-white/[0.02] border border-white/5 rounded-lg p-3">
+        <div className="w-full flex items-center gap-2 bg-white/[0.02] border border-white/5 rounded-lg p-3">
           {gallery.password ? (
             <>
               <input
@@ -457,7 +464,7 @@ function ActionBtn({
   return (
     <button
       onClick={onClick}
-      className={`text-xs px-3 py-1.5 rounded-md border transition-colors ${
+      className={`text-xs px-3 py-1.5 rounded-md border whitespace-nowrap transition-colors ${
         danger
           ? 'border-red-500/20 text-red-400 hover:bg-red-500/10'
           : 'border-white/10 text-stone-300 hover:bg-white/5'

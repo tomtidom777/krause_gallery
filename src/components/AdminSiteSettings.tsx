@@ -11,6 +11,8 @@ export function AdminSiteSettings() {
   const [savedAt, setSavedAt] = useState(false);
   const [uploadingFavicon, setUploadingFavicon] = useState(false);
   const [faviconError, setFaviconError] = useState('');
+  const [uploadingLogo, setUploadingLogo] = useState(false);
+  const [logoError, setLogoError] = useState('');
 
   useEffect(() => {
     siteSettingsApi.get().then((data) => {
@@ -37,6 +39,7 @@ export function AdminSiteSettings() {
       permalink_base_url: settings.permalink_base_url,
       impressum_text: settings.impressum_text,
       favicon_url: settings.favicon_url,
+      logo_url: settings.logo_url,
       datenschutz_text: settings.datenschutz_text,
       site_title: settings.site_title,
     });
@@ -63,6 +66,7 @@ export function AdminSiteSettings() {
     permalink_base_url: '',
     impressum_text: '',
     favicon_url: '',
+    logo_url: '',
     datenschutz_text: '',
     site_title: '',
     updated_at: '',
@@ -86,15 +90,56 @@ export function AdminSiteSettings() {
     setUploadingFavicon(false);
   };
 
+  const uploadLogo = async (file: File | undefined) => {
+    if (!file) return;
+    setUploadingLogo(true);
+    setLogoError('');
+    try {
+      const { url } = await uploadsApi.upload(file);
+      update('logo_url', url);
+    } catch (err) {
+      setLogoError(err instanceof Error ? err.message : 'Upload fehlgeschlagen.');
+    }
+    setUploadingLogo(false);
+  };
+
   return (
     <div className="max-w-2xl space-y-8">
       <h1 className="text-2xl font-light tracking-tight">Startseite anpassen</h1>
 
       {/* Branding */}
       <div className="bg-white/[0.02] border border-white/10 rounded-xl p-6 space-y-4">
-        <h2 className="text-sm font-medium text-stone-200 tracking-wide uppercase">Browser-Tab</h2>
+        <h2 className="text-sm font-medium text-stone-200 tracking-wide uppercase">Branding</h2>
         <div>
-          <label className="text-xs text-stone-400 tracking-wide uppercase block mb-1.5">Titel</label>
+          <label className="text-xs text-stone-400 tracking-wide uppercase block mb-1.5">Logo</label>
+          <div className="flex items-center gap-4">
+            <div className="w-16 h-16 rounded-lg bg-[#0a0a0a] border border-white/10 flex items-center justify-center flex-shrink-0 overflow-hidden">
+              {s.logo_url ? (
+                <img src={s.logo_url} alt="Logo" className="w-full h-full object-contain p-2 brightness-0 invert" />
+              ) : (
+                <span className="text-stone-400 text-xs">—</span>
+              )}
+            </div>
+            <label className="flex items-center gap-2 text-xs bg-stone-100 text-stone-900 px-3 py-2 rounded-md font-medium hover:bg-white transition-colors cursor-pointer disabled:opacity-50">
+              <Upload className="w-3.5 h-3.5" /> {uploadingLogo ? 'Lädt hoch …' : 'Bild hochladen'}
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
+                disabled={uploadingLogo}
+                onChange={(e) => uploadLogo(e.target.files?.[0])}
+                className="hidden"
+              />
+            </label>
+          </div>
+          {logoError && <p className="text-xs text-red-400 mt-1.5">{logoError}</p>}
+          <p className="text-xs text-stone-500 mt-1.5">
+            Erscheint oben links im Header, im Footer und auf der Startseite. Am besten ein
+            freigestelltes Bild (transparenter Hintergrund) — wird wie in der Vorschau oben
+            einheitlich weiß eingefärbt.
+          </p>
+        </div>
+        <div>
+          <label className="text-xs text-stone-400 tracking-wide uppercase block mb-1.5">Browser-Tab-Titel</label>
           <input
             value={s.site_title}
             onChange={(e) => update('site_title', e.target.value)}

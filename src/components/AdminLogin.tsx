@@ -1,8 +1,11 @@
-import { useState } from 'react';
-import { authApi } from '@/lib/api';
+import { useEffect, useState } from 'react';
+import { authApi, siteSettingsApi } from '@/lib/api';
 import { ArrowLeft } from 'lucide-react';
 
 type Route = 'portfolio' | 'galleries' | 'about' | 'admin';
+
+// Used until site_settings.logo_url loads -- the shipped krause.productions logo.
+const DEFAULT_LOGO_URL = '/assets/images/WhatsApp_Image_2026-09-08_at_21.28.09-removebg-preview_(1).png';
 
 export function AdminLogin({
   navigate,
@@ -15,6 +18,11 @@ export function AdminLogin({
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [logoUrl, setLogoUrl] = useState('');
+
+  useEffect(() => {
+    siteSettingsApi.get().then((s) => setLogoUrl(s?.logo_url ?? '')).catch(() => {});
+  }, []);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -41,7 +49,7 @@ export function AdminLogin({
 
         <div className="mb-8 text-center">
           <img
-            src="/assets/images/WhatsApp_Image_2026-09-08_at_21.28.09-removebg-preview_(1).png"
+            src={logoUrl || DEFAULT_LOGO_URL}
             alt="krause.productions"
             className="h-12 w-auto brightness-0 invert mx-auto mb-4"
           />
