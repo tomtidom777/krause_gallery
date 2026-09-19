@@ -269,6 +269,19 @@ doesn't need our OAuth token at all, thumbnails must never depend on
 `getValidAccessToken()` succeeding (a bug fixed after it caused every
 thumbnail to break at once whenever the Drive token happened to be stale).
 
+If even the authenticated `thumbnailLink` lookup comes back empty — Drive
+genuinely hasn't generated *any* thumbnail for this file yet, which can lag
+well behind the file itself already being fully readable, especially
+across a large batch synced in all at once (e.g. an entire freshly-shot
+event's worth of photos landing in a linked folder together) — there's a
+last-resort third tier: fetch the full original via the same authenticated
+endpoint the full-size/lightbox path already uses (guaranteed to work,
+since it doesn't depend on any thumbnail having been generated) and serve
+that as the "thumbnail" instead of a broken-image icon. Bigger than a real
+thumbnail and gets disk-cached like any other full image, but self-corrects
+back to a proper small thumbnail once Drive finishes generating one and
+that day-long browser cache entry expires.
+
 ## Watermarking (optional)
 The admin area's "Wasserzeichen" tab configures one watermark globally —
 either an uploaded image (ideally a transparent PNG logo/signature) or a
