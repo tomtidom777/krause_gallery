@@ -206,7 +206,7 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
               </div>
               {useClassicPicker ? (
                 <>
-                  <DriveFolderPicker onPick={addFromClassicPicker} label="Foto oder Video aus Drive" />
+                  <DriveFolderPicker onPick={addFromClassicPicker} label="Foto oder Video aus Drive" multiple />
                   <button
                     type="button"
                     onClick={() => setUseClassicPicker(false)}

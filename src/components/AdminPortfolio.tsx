@@ -196,7 +196,7 @@ export function AdminPortfolio() {
           </div>
           {useClassicPicker ? (
             <>
-              <DriveFolderPicker onPick={addFromClassicPicker} label="Bild oder Video aus Drive" />
+              <DriveFolderPicker onPick={addFromClassicPicker} label="Bild oder Video aus Drive" multiple />
               <button
                 type="button"
                 onClick={() => setUseClassicPicker(false)}
