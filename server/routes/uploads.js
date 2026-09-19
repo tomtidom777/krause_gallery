@@ -22,7 +22,7 @@ const storage = multer.diskStorage({
 
 const upload = multer({
   storage,
-  limits: { fileSize: 15 * 1024 * 1024 }, // 15 MB
+  limits: { fileSize: 100 * 1024 * 1024 }, // 100 MB
   fileFilter: (_req, file, cb) => {
     if (!ALLOWED_TYPES[file.mimetype]) {
       cb(new Error('Nur JPG, PNG, WEBP oder GIF sind erlaubt.'));
@@ -39,7 +39,7 @@ adminUploadsRouter.post('/uploads', (req, res) => {
   upload.single('file')(req, res, (err) => {
     if (err) {
       const message = err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE'
-        ? 'Datei ist zu groß (maximal 15 MB).'
+        ? 'Datei ist zu groß (maximal 100 MB).'
         : err.message || 'Upload fehlgeschlagen.';
       return res.status(400).json({ error: message });
     }

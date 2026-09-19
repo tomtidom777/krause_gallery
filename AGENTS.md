@@ -111,7 +111,10 @@ the most recent 20 automatically.
 
 Cover images uploaded from the admin's own PC are stored as plain files
 under `data/uploads/` and served publicly at `/uploads/<file>`
-(`server/routes/uploads.js`). Back up the whole `data/` directory (not just
+(`server/routes/uploads.js`, also used for the favicon and site logo
+uploads in Admin → Startseite → "Branding") — capped at 100 MB per file
+(multer's `limits.fileSize`; raise it there if that's ever not enough).
+Back up the whole `data/` directory (not just
 `gallery.db`) to back up the whole site. In Docker, point `DATA_HOST_DIR`
 (docker-compose.yml) at whatever host path/disk should hold it — defaults
 to a `data` folder next to `docker-compose.yml`.
