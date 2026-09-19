@@ -73,6 +73,7 @@ CREATE TABLE IF NOT EXISTS site_settings (
   watermark_position TEXT NOT NULL DEFAULT 'bottom-right',
   watermark_size REAL NOT NULL DEFAULT 15,
   drive_cache_quota_mb INTEGER NOT NULL DEFAULT 5120,
+  impressum_text TEXT NOT NULL DEFAULT '',
   updated_at TEXT NOT NULL
 );
 

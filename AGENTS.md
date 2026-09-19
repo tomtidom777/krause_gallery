@@ -215,6 +215,13 @@ item at once (`PUT .../watermark-all` endpoints in
 - Only applies to photos — videos are left alone entirely (no overlay, no
   download blocking), since it wouldn't protect anything meaningful there.
 
+## Impressum
+A free-text Impressum page (`site_settings.impressum_text`, edited as a
+plain textarea in Admin → Startseite → "Impressum") is publicly reachable
+at `#impressum` and linked from the footer. Empty by default (renders a
+placeholder), since legal content (address, contact, etc.) has to come
+from the site owner rather than being invented.
+
 ## Notes
 - The app uses hash-based routing (`#admin`, `#portfolio`, `#galleries`, `#about`).
 - Backend routes live in `server/routes/`; the frontend talks to them through

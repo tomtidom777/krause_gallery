@@ -28,6 +28,7 @@ export function AdminSiteSettings() {
       about_email: settings.about_email,
       about_phone: settings.about_phone,
       permalink_base_url: settings.permalink_base_url,
+      impressum_text: settings.impressum_text,
     });
     setSaving(false);
     setSavedAt(true);
@@ -46,6 +47,7 @@ export function AdminSiteSettings() {
     about_email: '',
     about_phone: '',
     permalink_base_url: '',
+    impressum_text: '',
     updated_at: '',
   };
 
@@ -126,6 +128,25 @@ export function AdminSiteSettings() {
             onChange={(e) => update('about_phone', e.target.value)}
             placeholder="+49..."
             className="modal-input"
+          />
+        </div>
+      </div>
+
+      {/* Impressum */}
+      <div className="bg-white/[0.02] border border-white/10 rounded-xl p-6 space-y-4">
+        <h2 className="text-sm font-medium text-stone-200 tracking-wide uppercase">Impressum</h2>
+        <p className="text-xs text-stone-500 leading-relaxed">
+          Freier Text, öffentlich unter "Impressum" im Footer erreichbar. Leer lassen, um die Seite
+          auszublenden. Absätze durch Leerzeilen trennen — Zeilenumbrüche werden übernommen.
+        </p>
+        <div>
+          <label className="text-xs text-stone-400 tracking-wide uppercase block mb-1.5">Impressum-Text</label>
+          <textarea
+            value={s.impressum_text}
+            onChange={(e) => update('impressum_text', e.target.value)}
+            rows={10}
+            placeholder={'Firma / Name\nStraße Nr.\nPLZ Ort\n\nE-Mail: ...\nTelefon: ...'}
+            className="modal-input resize-y font-mono text-xs"
           />
         </div>
       </div>
