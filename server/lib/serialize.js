@@ -119,3 +119,15 @@ export function mapSiteSettings(row) {
     updated_at: row.updated_at,
   };
 }
+
+export function mapActivity(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    type: row.type,
+    gallery_id: row.gallery_id,
+    gallery_name: row.gallery_name,
+    detail: row.detail,
+    created_at: row.created_at,
+  };
+}

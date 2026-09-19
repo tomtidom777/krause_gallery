@@ -127,3 +127,18 @@ CREATE TABLE IF NOT EXISTS drive_tokens (
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
+
+-- Lightweight activity feed for the admin ("Aktivität" tab, AdminActivity.tsx)
+-- -- deliberately stores no visitor-identifying data (no IP, no user agent,
+-- no cookies/session id), just what happened, on which gallery, and when.
+-- gallery_id has no foreign key/cascade on purpose: a deleted gallery's past
+-- activity should stay readable, so gallery_name is denormalized here too.
+CREATE TABLE IF NOT EXISTS activity_log (
+  id TEXT PRIMARY KEY,
+  type TEXT NOT NULL, -- 'download' | 'gallery_unlock'
+  gallery_id TEXT,
+  gallery_name TEXT NOT NULL DEFAULT '',
+  detail TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_activity_log_created_at ON activity_log(created_at);

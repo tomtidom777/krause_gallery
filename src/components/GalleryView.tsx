@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeft, Lock, X, ChevronLeft, ChevronRight, Heart, Download, Check, Video, Loader2 } from 'lucide-react';
-import { galleriesApi, siteSettingsApi } from '@/lib/api';
+import { activityApi, galleriesApi, siteSettingsApi } from '@/lib/api';
 import type { Gallery, GalleryPhoto, SiteSettings } from '@/lib/api';
 import { formatDate } from '@/lib/format';
 import { toggleFavorite, isFavorite, type FavoriteEntry } from '@/lib/favorites';
@@ -82,6 +82,13 @@ export function GalleryView({ gallery, onBack }: { gallery: Gallery; onBack: () 
         notes.push(`${skipped} Datei(en) konnten nicht heruntergeladen werden und wurden ausgelassen.`);
       }
       if (notes.length > 0) setZipNote(notes.join(' '));
+      activityApi
+        .logDownload({
+          gallery_id: gallery.id,
+          gallery_name: gallery.name,
+          detail: `ZIP – ${items.length} Datei(en)`,
+        })
+        .catch(() => {});
     } catch {
       setZipNote('ZIP-Download ist fehlgeschlagen.');
     }
@@ -376,6 +383,9 @@ function Lightbox({
     a.target = '_blank';
     a.rel = 'noopener';
     a.click();
+    activityApi
+      .logDownload({ gallery_id: galleryId, gallery_name: galleryName, detail: photo.title || 'Foto' })
+      .catch(() => {});
   };
 
   return (

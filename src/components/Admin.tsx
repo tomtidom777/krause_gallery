@@ -9,11 +9,12 @@ import { AdminGalleryModal } from '@/components/AdminGalleryModal';
 import { AdminSiteSettings } from '@/components/AdminSiteSettings';
 import { AdminWatermark } from '@/components/AdminWatermark';
 import { AdminDriveCache } from '@/components/AdminDriveCache';
+import { AdminActivity } from '@/components/AdminActivity';
 import { CoverBanner } from '@/components/CoverBanner';
-import { Lock, EyeOff, LogOut, LayoutGrid, Briefcase, Eye, HardDrive, RefreshCw, Home, Link2, Copy, Check, Stamp } from 'lucide-react';
+import { Lock, EyeOff, LogOut, LayoutGrid, Briefcase, Eye, HardDrive, RefreshCw, Home, Link2, Copy, Check, Stamp, Bell } from 'lucide-react';
 
 type Route = 'portfolio' | 'galleries' | 'about' | 'admin';
-type Tab = 'galleries' | 'portfolio' | 'drive' | 'site' | 'watermark';
+type Tab = 'galleries' | 'portfolio' | 'drive' | 'site' | 'watermark' | 'activity';
 
 // Used until site_settings.logo_url loads -- the shipped krause.productions logo.
 const DEFAULT_LOGO_URL = '/assets/images/WhatsApp_Image_2026-09-08_at_21.28.09-removebg-preview_(1).png';
@@ -163,6 +164,7 @@ export function Admin({
           <TabButton active={tab === 'drive'} onClick={() => setTab('drive')} icon={<HardDrive className="w-4 h-4" />} label="Google Drive" />
           <TabButton active={tab === 'site'} onClick={() => setTab('site')} icon={<Home className="w-4 h-4" />} label="Startseite" />
           <TabButton active={tab === 'watermark'} onClick={() => setTab('watermark')} icon={<Stamp className="w-4 h-4" />} label="Wasserzeichen" />
+          <TabButton active={tab === 'activity'} onClick={() => setTab('activity')} icon={<Bell className="w-4 h-4" />} label="Aktivität" />
         </div>
 
         {tab === 'galleries' && (
@@ -210,6 +212,8 @@ export function Admin({
         {tab === 'site' && <AdminSiteSettings />}
 
         {tab === 'watermark' && <AdminWatermark />}
+
+        {tab === 'activity' && <AdminActivity />}
 
         {tab === 'drive' && (
           <div className="max-w-2xl">
