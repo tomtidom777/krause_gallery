@@ -127,6 +127,18 @@ corresponding file(s)/folder (`server/lib/media.js`). In Docker, point
 `MEDIA_HOST_DIR` (docker-compose.yml) at whatever host path/disk should
 hold the originals — kept separate from `data/` since it can grow large.
 
+Both the gallery photo manager (`AdminPhotos.tsx`) and the portfolio list
+(`AdminPortfolio.tsx`) support selecting several items via checkbox (plus a
+"Alle auswählen" toggle) and removing them all in one request
+(`DELETE /admin/galleries/:id/photos` / `DELETE /admin/portfolio/images`,
+both taking a JSON array of ids) rather than one confirm + one request per
+item. `AdminPhotos.tsx`'s photo-list refresh after any mutation
+(add/delete/reorder/watermark toggle) deliberately never toggles the
+`loading` flag — doing so used to collapse the whole (possibly long,
+scrolled-into) list down to a one-line placeholder and back on every single
+click, which reset the scroll position of the dialog to the top each time.
+`loading` is now set only for the true initial fetch.
+
 ## Gallery visibility
 Each gallery has two independent flags:
 - `published` — is it live at all? A draft (`published: false`) is never

@@ -9,6 +9,8 @@ import { DriveFolderPicker } from '@/components/DriveFolderPicker';
 export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: () => void }) {
   const [photos, setPhotos] = useState<GalleryPhoto[]>([]);
   const [loading, setLoading] = useState(true);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [deletingSelected, setDeletingSelected] = useState(false);
   const [title, setTitle] = useState('');
   const [mediaUrl, setMediaUrl] = useState('');
   const [posterUrl, setPosterUrl] = useState('');
@@ -29,18 +31,23 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
     siteSettingsApi.get().then((s) => setWatermarkConfigured(isWatermarkConfigured(s))).catch(() => setWatermarkConfigured(true));
   }, []);
 
-  const fetchPhotos = async () => {
-    setLoading(true);
+  // Used after every mutation (add/delete/reorder/watermark toggle) --
+  // deliberately does NOT touch `loading`, which would otherwise briefly
+  // collapse the whole (possibly long) photo list down to a one-line "Lade
+  // …" placeholder and back on every single click, causing the scrollable
+  // dialog to jump back to the top each time.
+  const refreshPhotos = async () => {
     try {
       setPhotos(await adminGalleriesApi.photos(gallery.id));
     } catch {
       setPhotos([]);
     }
-    setLoading(false);
   };
 
   useEffect(() => {
-    fetchPhotos();
+    setLoading(true);
+    setSelected(new Set());
+    refreshPhotos().finally(() => setLoading(false));
   }, [gallery.id]);
 
   const addPhoto = async (e: React.FormEvent) => {
@@ -62,23 +69,55 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
     setPosterUrl('');
     setMediaType('photo');
     setAdding(false);
-    fetchPhotos();
+    refreshPhotos();
   };
 
   const deletePhoto = async (photo: GalleryPhoto) => {
     if (!confirm('Eintrag entfernen?')) return;
     await adminGalleriesApi.removePhoto(gallery.id, photo.id);
-    fetchPhotos();
+    setSelected((prev) => {
+      if (!prev.has(photo.id)) return prev;
+      const next = new Set(prev);
+      next.delete(photo.id);
+      return next;
+    });
+    refreshPhotos();
+  };
+
+  const toggleSelected = (id: string) => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleSelectAll = () => {
+    setSelected((prev) => (prev.size === photos.length ? new Set() : new Set(photos.map((p) => p.id))));
+  };
+
+  const deleteSelected = async () => {
+    if (selected.size === 0 || deletingSelected) return;
+    if (!confirm(`${selected.size} Eintrag/Einträge wirklich entfernen?`)) return;
+    setDeletingSelected(true);
+    try {
+      await adminGalleriesApi.removePhotos(gallery.id, Array.from(selected));
+      setSelected(new Set());
+      refreshPhotos();
+    } finally {
+      setDeletingSelected(false);
+    }
   };
 
   const toggleWatermark = async (photo: GalleryPhoto) => {
     await adminGalleriesApi.updatePhoto(gallery.id, photo.id, { watermark_enabled: !photo.watermark_enabled });
-    fetchPhotos();
+    refreshPhotos();
   };
 
   const setAllWatermark = async (enabled: boolean) => {
     await adminGalleriesApi.setPhotosWatermark(gallery.id, enabled);
-    fetchPhotos();
+    refreshPhotos();
   };
 
   const movePhoto = async (photo: GalleryPhoto, direction: 'up' | 'down') => {
@@ -88,7 +127,7 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
     const swap = direction === 'up' ? photos[idx - 1] : photos[idx + 1];
     await adminGalleriesApi.updatePhoto(gallery.id, photo.id, { sort_order: swap.sort_order });
     await adminGalleriesApi.updatePhoto(gallery.id, swap.id, { sort_order: photo.sort_order });
-    fetchPhotos();
+    refreshPhotos();
   };
 
   const syncFromDrive = async () => {
@@ -101,7 +140,7 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
     try {
       const data = await adminGalleriesApi.syncFromDrive(gallery.id, gallery.drive_folder_id);
       setSyncResult(`${data.inserted} neue Medien, ${data.skipped} bereits vorhanden.`);
-      fetchPhotos();
+      refreshPhotos();
     } catch (e) {
       setSyncResult(e instanceof Error ? `Fehler: ${e.message}` : 'Sync fehlgeschlagen.');
     }
@@ -124,7 +163,7 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
           media_type: isVideo ? 'video' : 'photo',
         });
       }
-      if (picked.length > 0) fetchPhotos();
+      if (picked.length > 0) refreshPhotos();
     } catch (err) {
       // Picker unavailable (e.g. GOOGLE_API_KEY missing/invalid) — fall
       // back to the classic dropdown-based picker instead of erroring out.
@@ -143,7 +182,7 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
       video_url: isVideo ? originalUrl : null,
       media_type: isVideo ? 'video' : 'photo',
     });
-    fetchPhotos();
+    refreshPhotos();
   };
 
   const uploadLocalFiles = async (files: FileList | null) => {
@@ -152,7 +191,7 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
     setUploadError('');
     try {
       await adminGalleriesApi.uploadMedia(gallery.id, Array.from(files));
-      fetchPhotos();
+      refreshPhotos();
     } catch (err) {
       setUploadError(err instanceof Error ? err.message : 'Upload fehlgeschlagen.');
     }
@@ -318,7 +357,7 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
             <p className="text-stone-500 text-sm">Keine Medien in dieser Galerie.</p>
           ) : (
             <div className="space-y-2">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between flex-wrap gap-2">
                 <div className="flex items-center gap-2 text-xs text-stone-400">
                   <Stamp className="w-3.5 h-3.5" />
                   <span>Wasserzeichen:</span>
@@ -335,8 +374,37 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
                   </p>
                 )}
               </div>
+
+              <div className="flex items-center justify-between flex-wrap gap-2 text-xs text-stone-400">
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={selected.size === photos.length}
+                    onChange={toggleSelectAll}
+                    className="accent-stone-300"
+                  />
+                  {selected.size > 0 ? `${selected.size} ausgewählt` : 'Alle auswählen'}
+                </label>
+                {selected.size > 0 && (
+                  <button
+                    onClick={deleteSelected}
+                    disabled={deletingSelected}
+                    className="flex items-center gap-1.5 text-red-400 hover:text-red-300 disabled:opacity-50 transition-colors"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    {deletingSelected ? 'Löscht …' : `Ausgewählte löschen (${selected.size})`}
+                  </button>
+                )}
+              </div>
+
               {photos.map((photo, idx) => (
                 <div key={photo.id} className="flex items-center gap-3 bg-white/[0.02] border border-white/5 rounded-lg p-3">
+                  <input
+                    type="checkbox"
+                    checked={selected.has(photo.id)}
+                    onChange={() => toggleSelected(photo.id)}
+                    className="accent-stone-300 flex-shrink-0"
+                  />
                   <img src={photo.preview_url} alt="" className="w-14 h-14 rounded object-cover flex-shrink-0" />
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-1.5">

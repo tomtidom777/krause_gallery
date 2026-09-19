@@ -39,7 +39,8 @@ const post = <T>(path: string, body?: unknown) =>
   request<T>(path, { method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) });
 const put = <T>(path: string, body?: unknown) =>
   request<T>(path, { method: 'PUT', body: body === undefined ? undefined : JSON.stringify(body) });
-const del = <T>(path: string) => request<T>(path, { method: 'DELETE' });
+const del = <T>(path: string, body?: unknown) =>
+  request<T>(path, { method: 'DELETE', body: body === undefined ? undefined : JSON.stringify(body) });
 
 // ---------------------------------------------------------------------------
 // Types
@@ -168,6 +169,8 @@ export const adminGalleriesApi = {
   updatePhoto: (id: string, photoId: string, payload: Partial<GalleryPhoto>) =>
     put<GalleryPhoto>(`/admin/galleries/${id}/photos/${photoId}`, payload),
   removePhoto: (id: string, photoId: string) => del<{ ok: true }>(`/admin/galleries/${id}/photos/${photoId}`),
+  removePhotos: (id: string, photoIds: string[]) =>
+    del<{ ok: true; deleted: number }>(`/admin/galleries/${id}/photos`, { photoIds }),
   setPhotosWatermark: (id: string, enabled: boolean) =>
     put<{ ok: true; photos: GalleryPhoto[] }>(`/admin/galleries/${id}/photos/watermark-all`, { enabled }),
   syncFromDrive: (id: string, folderId: string) =>
@@ -205,6 +208,8 @@ export const adminPortfolioApi = {
   updateImage: (id: string, payload: Partial<PortfolioImage>) =>
     put<PortfolioImage>(`/admin/portfolio/images/${id}`, payload),
   removeImage: (id: string) => del<{ ok: true }>(`/admin/portfolio/images/${id}`),
+  removeImages: (imageIds: string[]) =>
+    del<{ ok: true; deleted: number }>('/admin/portfolio/images', { imageIds }),
   setAllWatermark: (enabled: boolean) =>
     put<{ ok: true; images: PortfolioImage[] }>('/admin/portfolio/images/watermark-all', { enabled }),
 };

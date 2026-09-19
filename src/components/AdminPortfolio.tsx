@@ -9,6 +9,8 @@ export function AdminPortfolio() {
   const [settings, setSettings] = useState<PortfolioSettings | null>(null);
   const [images, setImages] = useState<PortfolioImage[]>([]);
   const [loading, setLoading] = useState(true);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [deletingSelected, setDeletingSelected] = useState(false);
   const [savingSettings, setSavingSettings] = useState(false);
   const [savedSettingsAt, setSavedSettingsAt] = useState(false);
 
@@ -66,7 +68,39 @@ export function AdminPortfolio() {
   const deleteImage = async (img: PortfolioImage) => {
     if (!confirm('Eintrag aus dem Portfolio entfernen?')) return;
     await adminPortfolioApi.removeImage(img.id);
+    setSelected((prev) => {
+      if (!prev.has(img.id)) return prev;
+      const next = new Set(prev);
+      next.delete(img.id);
+      return next;
+    });
     refreshImages();
+  };
+
+  const toggleSelected = (id: string) => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleSelectAll = () => {
+    setSelected((prev) => (prev.size === images.length ? new Set() : new Set(images.map((i) => i.id))));
+  };
+
+  const deleteSelected = async () => {
+    if (selected.size === 0 || deletingSelected) return;
+    if (!confirm(`${selected.size} Eintrag/Einträge wirklich entfernen?`)) return;
+    setDeletingSelected(true);
+    try {
+      await adminPortfolioApi.removeImages(Array.from(selected));
+      setSelected(new Set());
+      refreshImages();
+    } finally {
+      setDeletingSelected(false);
+    }
   };
 
   const moveImage = async (img: PortfolioImage, direction: 'up' | 'down') => {
@@ -297,8 +331,35 @@ export function AdminPortfolio() {
           <p className="text-stone-500 text-sm">Keine Portfolio-Einträge vorhanden.</p>
         ) : (
           <div className="space-y-2">
+            <div className="flex items-center justify-between flex-wrap gap-2 text-xs text-stone-400">
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={selected.size === images.length}
+                  onChange={toggleSelectAll}
+                  className="accent-stone-300"
+                />
+                {selected.size > 0 ? `${selected.size} ausgewählt` : 'Alle auswählen'}
+              </label>
+              {selected.size > 0 && (
+                <button
+                  onClick={deleteSelected}
+                  disabled={deletingSelected}
+                  className="flex items-center gap-1.5 text-red-400 hover:text-red-300 disabled:opacity-50 transition-colors"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  {deletingSelected ? 'Löscht …' : `Ausgewählte löschen (${selected.size})`}
+                </button>
+              )}
+            </div>
             {images.map((img, idx) => (
               <div key={img.id} className="flex items-center gap-3 bg-white/[0.02] border border-white/5 rounded-lg p-3">
+                <input
+                  type="checkbox"
+                  checked={selected.has(img.id)}
+                  onChange={() => toggleSelected(img.id)}
+                  className="accent-stone-300 flex-shrink-0"
+                />
                 <img src={img.image_url} alt="" className="w-16 h-16 rounded object-cover flex-shrink-0" />
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-1.5">
