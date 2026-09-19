@@ -16,6 +16,13 @@ services:
     image: ${GALLERY_IMAGE:-100.68.13.43:5000/krause-gallery:latest}
     container_name: krause-gallery
     restart: unless-stopped
+    # Lets Watchtower (see docker-compose.watchtower.yml) know it's allowed
+    # to auto-update this specific container -- only takes effect while
+    # GALLERY_IMAGE stays on :latest (the default): Watchtower detects an
+    # update by the tag's digest changing, so pinning an exact version tag
+    # here effectively opts back out of auto-updates.
+    labels:
+      - "com.centurylabs.watchtower.enable=true"
     ports:
       - "${PORT:-3000}:3000"
     environment:
