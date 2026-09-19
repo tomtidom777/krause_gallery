@@ -81,12 +81,6 @@ export function PortfolioSection() {
                   </div>
                 )}
               </div>
-              {(img.title || img.description) && (
-                <figcaption className="mt-3 px-1">
-                  {img.title && <p className="text-sm font-medium text-stone-200">{img.title}</p>}
-                  {img.description && <p className="text-xs text-stone-500 mt-1">{img.description}</p>}
-                </figcaption>
-              )}
             </figure>
             );
           })}
