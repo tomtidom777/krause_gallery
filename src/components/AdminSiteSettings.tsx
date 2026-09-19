@@ -1,13 +1,16 @@
 import { useEffect, useState } from 'react';
-import { siteSettingsApi } from '@/lib/api';
+import { siteSettingsApi, uploadsApi } from '@/lib/api';
 import type { SiteSettings } from '@/lib/api';
-import { Save, ExternalLink } from 'lucide-react';
+import { Save, ExternalLink, Upload } from 'lucide-react';
+import { applyFavicon } from '@/lib/favicon';
 
 export function AdminSiteSettings() {
   const [settings, setSettings] = useState<SiteSettings | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [savedAt, setSavedAt] = useState(false);
+  const [uploadingFavicon, setUploadingFavicon] = useState(false);
+  const [faviconError, setFaviconError] = useState('');
 
   useEffect(() => {
     siteSettingsApi.get().then((data) => {
@@ -33,6 +36,7 @@ export function AdminSiteSettings() {
       home_tagline: settings.home_tagline,
       permalink_base_url: settings.permalink_base_url,
       impressum_text: settings.impressum_text,
+      favicon_url: settings.favicon_url,
     });
     setSaving(false);
     setSavedAt(true);
@@ -56,6 +60,7 @@ export function AdminSiteSettings() {
     home_tagline: '',
     permalink_base_url: '',
     impressum_text: '',
+    favicon_url: '',
     updated_at: '',
   };
 
@@ -63,9 +68,51 @@ export function AdminSiteSettings() {
     setSettings({ ...s, [field]: value } as SiteSettings);
   };
 
+  const uploadFavicon = async (file: File | undefined) => {
+    if (!file) return;
+    setUploadingFavicon(true);
+    setFaviconError('');
+    try {
+      const { url } = await uploadsApi.upload(file);
+      update('favicon_url', url);
+      applyFavicon(url);
+    } catch (err) {
+      setFaviconError(err instanceof Error ? err.message : 'Upload fehlgeschlagen.');
+    }
+    setUploadingFavicon(false);
+  };
+
   return (
     <div className="max-w-2xl space-y-8">
       <h1 className="text-2xl font-light tracking-tight">Startseite anpassen</h1>
+
+      {/* Branding */}
+      <div className="bg-white/[0.02] border border-white/10 rounded-xl p-6 space-y-4">
+        <h2 className="text-sm font-medium text-stone-200 tracking-wide uppercase">Browser-Tab-Icon (Favicon)</h2>
+        <div className="flex items-center gap-4">
+          <div className="w-12 h-12 rounded-lg bg-white flex items-center justify-center flex-shrink-0 overflow-hidden">
+            {s.favicon_url ? (
+              <img src={s.favicon_url} alt="Favicon" className="w-full h-full object-contain" />
+            ) : (
+              <span className="text-stone-400 text-xs">—</span>
+            )}
+          </div>
+          <label className="flex items-center gap-2 text-xs bg-stone-100 text-stone-900 px-3 py-2 rounded-md font-medium hover:bg-white transition-colors cursor-pointer disabled:opacity-50">
+            <Upload className="w-3.5 h-3.5" /> {uploadingFavicon ? 'Lädt hoch …' : 'Bild hochladen'}
+            <input
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/gif"
+              disabled={uploadingFavicon}
+              onChange={(e) => uploadFavicon(e.target.files?.[0])}
+              className="hidden"
+            />
+          </label>
+        </div>
+        {faviconError && <p className="text-xs text-red-400">{faviconError}</p>}
+        <p className="text-xs text-stone-500 leading-relaxed">
+          Am besten ein quadratisches Bild (PNG mit transparentem Hintergrund funktioniert gut).
+        </p>
+      </div>
 
       {/* Gallery page */}
       <div className="bg-white/[0.02] border border-white/10 rounded-xl p-6 space-y-4">
