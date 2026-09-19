@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { driveApi } from '@/lib/api';
 import type { DriveFolder } from '@/lib/api';
-import { HardDrive, RefreshCw } from 'lucide-react';
+import { HardDrive, RefreshCw, Folder, ChevronRight } from 'lucide-react';
+
+type Crumb = { id: string; name: string };
 
 export function DriveFolderPicker({
   onPick,
@@ -21,27 +23,15 @@ export function DriveFolderPicker({
   /** Allow checking several files in the folder and adding them all at once. */
   multiple?: boolean;
 }) {
-  const [folders, setFolders] = useState<DriveFolder[]>([]);
+  const [started, setStarted] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [selectedFolder, setSelectedFolder] = useState('');
+  const [path, setPath] = useState<Crumb[]>([]);
+  const [subfolders, setSubfolders] = useState<DriveFolder[]>([]);
   const [files, setFiles] = useState<Array<{ id: string; name: string; mimeType: string }>>([]);
-  const [loadingFiles, setLoadingFiles] = useState(false);
   const [selectedFile, setSelectedFile] = useState('');
   const [checkedFiles, setCheckedFiles] = useState<Set<string>>(new Set());
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState('');
-
-  const loadFolders = async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const data = await driveApi.folders();
-      setFolders(data.files ?? []);
-    } catch {
-      setError('Google Drive nicht verbunden. Verbinde Drive im Admin unter „Google Drive".');
-    }
-    setLoading(false);
-  };
 
   const mimeQuery =
     mediaFilter === 'image'
@@ -50,33 +40,56 @@ export function DriveFolderPicker({
         ? "mimeType contains 'video/'"
         : "(mimeType contains 'image/' or mimeType contains 'video/')";
 
-  const loadFiles = async (folderId: string) => {
-    setSelectedFolder(folderId);
+  const loadLevel = async (folderId: string | undefined) => {
+    setLoading(true);
+    setError('');
     setSelectedFile('');
     setCheckedFiles(new Set());
-    if (!folderId) { setFiles([]); return; }
-    setLoadingFiles(true);
-    setError('');
     try {
-      const query = `'${folderId}' in parents and ${mimeQuery} and trashed=false`;
-      const data = await driveApi.files(query);
-      setFiles(data.files ?? []);
+      const [foldersData, filesData] = await Promise.all([
+        driveApi.folders(folderId),
+        driveApi.files(`'${folderId || 'root'}' in parents and ${mimeQuery} and trashed=false`),
+      ]);
+      setSubfolders(foldersData.files ?? []);
+      setFiles(filesData.files ?? []);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Dateien konnten nicht geladen werden.');
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Google Drive nicht verbunden. Verbinde Drive im Admin unter „Google Drive".',
+      );
+      setSubfolders([]);
       setFiles([]);
     }
-    setLoadingFiles(false);
+    setLoading(false);
+  };
+
+  const start = () => {
+    setStarted(true);
+    setPath([]);
+    loadLevel(undefined);
+  };
+
+  const enterFolder = (folder: Crumb) => {
+    setPath((p) => [...p, folder]);
+    loadLevel(folder.id);
+  };
+
+  const goToRoot = () => {
+    setPath([]);
+    loadLevel(undefined);
+  };
+
+  const goToCrumb = (index: number) => {
+    setPath((p) => p.slice(0, index + 1));
+    loadLevel(path[index].id);
   };
 
   const handleAdd = () => {
     if (!selectedFile) return;
     const file = files.find((f) => f.id === selectedFile);
     const isVideo = file?.mimeType?.includes('video/') ?? false;
-    onPick(
-      driveApi.imageUrl(selectedFile, size),
-      file?.name ?? 'Media',
-      isVideo,
-    );
+    onPick(driveApi.imageUrl(selectedFile, size), file?.name ?? 'Media', isVideo);
     setSelectedFile('');
   };
 
@@ -114,96 +127,127 @@ export function DriveFolderPicker({
         </div>
         <button
           type="button"
-          onClick={loadFolders}
+          onClick={started ? goToRoot : start}
           disabled={loading}
           className="text-xs text-stone-400 hover:text-stone-200 flex items-center gap-1 transition-colors disabled:opacity-50"
         >
-          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} /> Ordner laden
+          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} /> {started ? 'Neu laden' : 'Ordner laden'}
         </button>
       </div>
 
       {error && <p className="text-xs text-red-400">{error}</p>}
 
-      {folders.length > 0 && (
-        <select
-          value={selectedFolder}
-          onChange={(e) => loadFiles(e.target.value)}
-          className="modal-input"
-        >
-          <option value="">— Ordner wählen —</option>
-          {folders.map((f) => (
-            <option key={f.id} value={f.id}>{f.name}</option>
-          ))}
-        </select>
-      )}
-
-      {loadingFiles && <p className="text-xs text-stone-500">Lade Dateien …</p>}
-
-      {!loadingFiles && selectedFolder && files.length === 0 && !error && (
-        <p className="text-xs text-stone-500">
-          Keine Fotos oder Videos in diesem Ordner gefunden (Unterordner werden nicht automatisch durchsucht).
-        </p>
-      )}
-
-      {files.length > 0 && !multiple && (
+      {started && (
         <>
-          <select
-            value={selectedFile}
-            onChange={(e) => setSelectedFile(e.target.value)}
-            className="modal-input"
-          >
-            <option value="">— Foto wählen —</option>
-            {files.map((f) => (
-              <option key={f.id} value={f.id}>{f.name}</option>
-            ))}
-          </select>
-          <button
-            type="button"
-            onClick={handleAdd}
-            disabled={!selectedFile}
-            className="text-xs bg-stone-100 text-stone-900 px-3 py-2 rounded-md font-medium hover:bg-white transition-colors disabled:opacity-50"
-          >
-            {buttonLabel}
-          </button>
-        </>
-      )}
-
-      {files.length > 0 && multiple && (
-        <>
-          <div className="flex items-center justify-between text-xs text-stone-400">
-            <span>{checkedFiles.size} von {files.length} ausgewählt</span>
-            <button type="button" onClick={toggleAllChecked} className="underline hover:text-stone-200 transition-colors">
-              {checkedFiles.size === files.length ? 'Keine' : 'Alle'} auswählen
+          {/* Breadcrumb */}
+          <div className="flex items-center gap-1 text-xs text-stone-400 flex-wrap">
+            <button
+              type="button"
+              onClick={goToRoot}
+              className={path.length === 0 ? 'text-stone-200' : 'hover:text-stone-200 transition-colors'}
+            >
+              Mein Drive
             </button>
-          </div>
-          <div className="max-h-48 overflow-y-auto space-y-1 border border-white/10 rounded-md p-2">
-            {files.map((f) => (
-              <label
-                key={f.id}
-                className="flex items-center gap-2 text-xs text-stone-300 hover:text-stone-100 px-1.5 py-1 rounded cursor-pointer"
-              >
-                <input
-                  type="checkbox"
-                  checked={checkedFiles.has(f.id)}
-                  onChange={() => toggleChecked(f.id)}
-                  className="accent-stone-300"
-                />
-                <span className="truncate">{f.name}</span>
-              </label>
+            {path.map((crumb, idx) => (
+              <span key={crumb.id} className="flex items-center gap-1">
+                <ChevronRight className="w-3 h-3" />
+                <button
+                  type="button"
+                  onClick={() => goToCrumb(idx)}
+                  className={idx === path.length - 1 ? 'text-stone-200' : 'hover:text-stone-200 transition-colors'}
+                >
+                  {crumb.name}
+                </button>
+              </span>
             ))}
           </div>
-          <button
-            type="button"
-            onClick={handleAddChecked}
-            disabled={checkedFiles.size === 0 || adding}
-            className="text-xs bg-stone-100 text-stone-900 px-3 py-2 rounded-md font-medium hover:bg-white transition-colors disabled:opacity-50"
-          >
-            {adding
-              ? 'Fügt hinzu …'
-              : checkedFiles.size > 0
-                ? `${checkedFiles.size} Datei(en) hinzufügen`
-                : buttonLabel}
-          </button>
+
+          {loading && <p className="text-xs text-stone-500">Lade …</p>}
+
+          {/* Subfolders of the current level — click to navigate deeper */}
+          {!loading && subfolders.length > 0 && (
+            <div className="space-y-0.5">
+              {subfolders.map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => enterFolder(f)}
+                  className="w-full flex items-center gap-2 text-xs text-stone-300 hover:bg-white/5 hover:text-stone-100 px-2 py-1.5 rounded transition-colors text-left"
+                >
+                  <Folder className="w-3.5 h-3.5 text-stone-500 flex-shrink-0" />
+                  <span className="truncate flex-1">{f.name}</span>
+                  <ChevronRight className="w-3.5 h-3.5 text-stone-600 flex-shrink-0" />
+                </button>
+              ))}
+            </div>
+          )}
+
+          {!loading && subfolders.length === 0 && files.length === 0 && (
+            <p className="text-xs text-stone-500">Dieser Ordner ist leer.</p>
+          )}
+
+          {/* Fotos/Videos of the current level */}
+          {files.length > 0 && !multiple && (
+            <>
+              <select
+                value={selectedFile}
+                onChange={(e) => setSelectedFile(e.target.value)}
+                className="modal-input"
+              >
+                <option value="">— Foto wählen —</option>
+                {files.map((f) => (
+                  <option key={f.id} value={f.id}>{f.name}</option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={handleAdd}
+                disabled={!selectedFile}
+                className="text-xs bg-stone-100 text-stone-900 px-3 py-2 rounded-md font-medium hover:bg-white transition-colors disabled:opacity-50"
+              >
+                {buttonLabel}
+              </button>
+            </>
+          )}
+
+          {files.length > 0 && multiple && (
+            <>
+              <div className="flex items-center justify-between text-xs text-stone-400">
+                <span>{checkedFiles.size} von {files.length} ausgewählt</span>
+                <button type="button" onClick={toggleAllChecked} className="underline hover:text-stone-200 transition-colors">
+                  {checkedFiles.size === files.length ? 'Keine' : 'Alle'} auswählen
+                </button>
+              </div>
+              <div className="max-h-48 overflow-y-auto space-y-1 border border-white/10 rounded-md p-2">
+                {files.map((f) => (
+                  <label
+                    key={f.id}
+                    className="flex items-center gap-2 text-xs text-stone-300 hover:text-stone-100 px-1.5 py-1 rounded cursor-pointer"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checkedFiles.has(f.id)}
+                      onChange={() => toggleChecked(f.id)}
+                      className="accent-stone-300"
+                    />
+                    <span className="truncate">{f.name}</span>
+                  </label>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={handleAddChecked}
+                disabled={checkedFiles.size === 0 || adding}
+                className="text-xs bg-stone-100 text-stone-900 px-3 py-2 rounded-md font-medium hover:bg-white transition-colors disabled:opacity-50"
+              >
+                {adding
+                  ? 'Fügt hinzu …'
+                  : checkedFiles.size > 0
+                    ? `${checkedFiles.size} Datei(en) hinzufügen`
+                    : buttonLabel}
+              </button>
+            </>
+          )}
         </>
       )}
     </div>

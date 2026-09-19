@@ -151,16 +151,21 @@ Drive.
 
 If the native Picker fails to open (missing/invalid `GOOGLE_API_KEY`, or
 the Picker API not enabled for the Cloud project), every picker button
-automatically falls back to a classic dropdown-based folder/file list
+automatically falls back to a classic folder-tree picker
 (`DriveFolderPicker.tsx`) that only needs the OAuth connection — Drive
 import still works without `GOOGLE_API_KEY` at all, just with a plainer
-UI and no arbitrary-depth folder browsing (a folder's contents are
-listed flat, one level, matching the underlying Drive `files.list` query
-by parent id — no subfolder tree/breadcrumb navigation).
+UI. It's a real hierarchical browser: starting at Drive root (plus any
+Shared Drives the account belongs to, listed as extra top-level entries —
+a Shared Drive's own id doubles as its root folder's id for Drive API
+purposes), each click into a subfolder descends one level with a
+breadcrumb trail to jump back up (`GET /admin/drive/folders?parent_id=...`
+in `server/routes/drive.js`, one level of subfolders at a time — not a
+single global flat list of every folder in the account, which is what
+this replaced).
 
-When adding photos/videos to a gallery or the portfolio, this classic
-picker lets you check several files in the selected folder and add them
-all in one go (`multiple` prop, checkbox list). The cover image picker
+When adding photos/videos to a gallery or the portfolio, this picker lets
+you check several files in the current folder and add them all in one go
+(`multiple` prop, checkbox list). The cover image picker
 (`CoverImagePicker.tsx`) keeps single-selection only, since a gallery has
 exactly one cover.
 
