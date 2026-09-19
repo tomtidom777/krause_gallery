@@ -24,54 +24,93 @@ function redirectUriFor(req) {
 
 export const publicDriveRouter = express.Router();
 
+function sendImage(res, contentType, buf) {
+  res.set('Content-Type', contentType ?? 'image/jpeg');
+  res.set('Cache-Control', 'public, max-age=86400');
+  res.send(buf);
+}
+
+// Google's public, unauthenticated thumbnail endpoint -- no Drive
+// connection or access token required at all. Retried once after a short
+// delay since it can transiently fail: a burst of many requests at once
+// (e.g. right after syncing 50+ photos from one folder) or a file whose
+// thumbnail Drive hasn't finished generating yet (common right after the
+// file itself was uploaded) both come back non-200 the first time.
+async function fetchPublicThumbnail(fileId) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const res = await fetch(`https://drive.google.com/thumbnail?id=${fileId}&sz=w800`);
+    if (res.ok) return res;
+    if (attempt === 0) await new Promise((resolve) => setTimeout(resolve, 400));
+  }
+  return null;
+}
+
+// Authenticated fallback for when the public thumbnail endpoint above
+// keeps failing -- asks the Drive API directly for the file's own
+// thumbnailLink and fetches that instead. Only usable while Drive is
+// actually connected.
+async function fetchAuthenticatedThumbnail(fileId, accessToken) {
+  const metaRes = await fetch(
+    `https://www.googleapis.com/drive/v3/files/${fileId}?fields=thumbnailLink&supportsAllDrives=true`,
+    { headers: { Authorization: `Bearer ${accessToken}` } },
+  );
+  if (!metaRes.ok) return null;
+  const meta = await metaRes.json();
+  if (!meta.thumbnailLink) return null;
+  const linkRes = await fetch(meta.thumbnailLink, { headers: { Authorization: `Bearer ${accessToken}` } });
+  return linkRes.ok ? linkRes : null;
+}
+
 publicDriveRouter.get('/drive/image', async (req, res) => {
   const fileId = req.query.file_id;
   const size = req.query.size ?? 'full';
   if (!fileId) return res.status(400).send('Missing file_id');
 
-  // Only full-resolution images (lightbox/download) are cached — thumbnails
-  // are small and already served from Drive's own CDN.
-  if (size !== 'thumbnail') {
-    try {
-      const cached = readCachedIfExists(fileId);
-      if (cached) {
-        res.set('Content-Type', cached.contentType);
-        res.set('Cache-Control', 'public, max-age=86400');
-        return res.send(cached.buffer);
-      }
-    } catch {
-      /* fall through to live fetch on any cache-read problem */
+  // Thumbnails never need Drive to be "connected" at all -- they come from
+  // Google's public thumbnail service, independent of our OAuth token.
+  // Handled first and separately from the full-size path below, which does
+  // need a valid access token (it hits the authenticated Drive API).
+  if (size === 'thumbnail') {
+    const direct = await fetchPublicThumbnail(fileId);
+    if (direct) {
+      return sendImage(res, direct.headers.get('content-type'), Buffer.from(await direct.arrayBuffer()));
     }
+    const accessToken = await getValidAccessToken();
+    if (accessToken) {
+      const fallback = await fetchAuthenticatedThumbnail(fileId, accessToken);
+      if (fallback) {
+        return sendImage(res, fallback.headers.get('content-type'), Buffer.from(await fallback.arrayBuffer()));
+      }
+    }
+    return res.status(404).send('Thumbnail not available');
+  }
+
+  // Full-resolution images (lightbox/download) are cached locally on disk
+  // — thumbnails above are small and already served from Drive's own CDN,
+  // so caching them here wouldn't help.
+  try {
+    const cached = readCachedIfExists(fileId);
+    if (cached) return sendImage(res, cached.contentType, cached.buffer);
+  } catch {
+    /* fall through to live fetch on any cache-read problem */
   }
 
   const accessToken = await getValidAccessToken();
   if (!accessToken) return res.status(401).send('Drive not connected');
 
-  let imageUrl;
-  const fetchHeaders = {};
-  if (size === 'thumbnail') {
-    imageUrl = `https://drive.google.com/thumbnail?id=${fileId}&sz=w800`;
-  } else {
-    imageUrl = `https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`;
-    fetchHeaders.Authorization = `Bearer ${accessToken}`;
-  }
-
-  const imgRes = await fetch(imageUrl, { headers: fetchHeaders });
+  const imgRes = await fetch(`https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
   if (!imgRes.ok) return res.status(imgRes.status).send('Image not found');
 
   const contentType = imgRes.headers.get('content-type') ?? 'image/jpeg';
   const buf = Buffer.from(await imgRes.arrayBuffer());
+  sendImage(res, contentType, buf);
 
-  res.set('Content-Type', contentType);
-  res.set('Cache-Control', 'public, max-age=86400');
-  res.send(buf);
-
-  if (size !== 'thumbnail') {
-    try {
-      writeCached(fileId, buf, contentType);
-    } catch (err) {
-      console.error('Drive-Cache: Schreiben fehlgeschlagen:', err);
-    }
+  try {
+    writeCached(fileId, buf, contentType);
+  } catch (err) {
+    console.error('Drive-Cache: Schreiben fehlgeschlagen:', err);
   }
 });
 
