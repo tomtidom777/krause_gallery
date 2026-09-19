@@ -27,6 +27,10 @@ export function AdminSiteSettings() {
       about_instagram: settings.about_instagram,
       about_email: settings.about_email,
       about_phone: settings.about_phone,
+      about_whatsapp: settings.about_whatsapp,
+      home_name: settings.home_name,
+      home_location: settings.home_location,
+      home_tagline: settings.home_tagline,
       permalink_base_url: settings.permalink_base_url,
       impressum_text: settings.impressum_text,
     });
@@ -46,6 +50,10 @@ export function AdminSiteSettings() {
     about_instagram: '',
     about_email: '',
     about_phone: '',
+    about_whatsapp: '',
+    home_name: '',
+    home_location: '',
+    home_tagline: '',
     permalink_base_url: '',
     impressum_text: '',
     updated_at: '',
@@ -129,6 +137,53 @@ export function AdminSiteSettings() {
             placeholder="+49..."
             className="modal-input"
           />
+        </div>
+        <div>
+          <label className="text-xs text-stone-400 tracking-wide uppercase block mb-1.5">WhatsApp</label>
+          <input
+            value={s.about_whatsapp}
+            onChange={(e) => update('about_whatsapp', e.target.value)}
+            placeholder="+49... (leer lassen, um den WhatsApp-Button auszublenden)"
+            className="modal-input"
+          />
+        </div>
+      </div>
+
+      {/* Home page */}
+      <div className="bg-white/[0.02] border border-white/10 rounded-xl p-6 space-y-4">
+        <h2 className="text-sm font-medium text-stone-200 tracking-wide uppercase">Homepage</h2>
+        <p className="text-xs text-stone-500 leading-relaxed">
+          Die Startseite (Klick auf das Logo oben links) — Name, Ort und Kurzbeschreibung
+          darunter. Instagram/E-Mail/Telefon/WhatsApp kommen aus dem Kontakt-Bereich oben.
+        </p>
+        <div>
+          <label className="text-xs text-stone-400 tracking-wide uppercase block mb-1.5">Name</label>
+          <input
+            value={s.home_name}
+            onChange={(e) => update('home_name', e.target.value)}
+            placeholder="Tom Krause"
+            className="modal-input"
+          />
+        </div>
+        <div>
+          <label className="text-xs text-stone-400 tracking-wide uppercase block mb-1.5">Ort</label>
+          <input
+            value={s.home_location}
+            onChange={(e) => update('home_location', e.target.value)}
+            placeholder="Kassel, Germany"
+            className="modal-input"
+          />
+        </div>
+        <div>
+          <label className="text-xs text-stone-400 tracking-wide uppercase block mb-1.5">Kurzbeschreibung</label>
+          <textarea
+            value={s.home_tagline}
+            onChange={(e) => update('home_tagline', e.target.value)}
+            rows={3}
+            placeholder={'📷 Photo & 🎥 Video\n🎵 Concerts | Events | More\n📍 Based in Kassel'}
+            className="modal-input resize-y"
+          />
+          <p className="text-xs text-stone-500 mt-1.5">Jede Zeile wird als eigene Zeile angezeigt.</p>
         </div>
       </div>
 

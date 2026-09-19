@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Lock, Heart, Menu, X, ArrowRight, Instagram, Mail, Phone } from 'lucide-react';
-import { galleriesApi, siteSettingsApi } from '@/lib/api';
+import { Lock, Heart, Menu, X, ArrowRight, Instagram, Mail, Phone, MapPin, MessageCircle } from 'lucide-react';
+import { galleriesApi, siteSettingsApi, portfolioApi } from '@/lib/api';
 import type { Gallery, SiteSettings } from '@/lib/api';
 import { formatDate } from '@/lib/format';
 import { GalleryView } from '@/components/GalleryView';
@@ -8,7 +8,12 @@ import { PortfolioSection } from '@/components/PortfolioSection';
 import { FavoritesView } from '@/components/FavoritesView';
 import { CoverBanner } from '@/components/CoverBanner';
 
-type Route = 'portfolio' | 'galleries' | 'about' | 'admin' | 'gallery' | 'impressum';
+type Route = 'home' | 'portfolio' | 'galleries' | 'about' | 'admin' | 'gallery' | 'impressum';
+
+// WhatsApp deep links use digits only (no "+", spaces, dashes, ...).
+function whatsAppLink(number: string): string {
+  return `https://wa.me/${number.replace(/[^0-9]/g, '')}`;
+}
 
 export function Portal({
   route,
@@ -57,6 +62,7 @@ export function Portal({
   }, [route, galleryToken]);
 
   const navItems: { key: Route; label: string }[] = [
+    { key: 'home', label: 'Home' },
     { key: 'portfolio', label: 'Portfolio' },
     { key: 'galleries', label: 'Galerien' },
     { key: 'about', label: 'Kontakt' },
@@ -67,7 +73,7 @@ export function Portal({
       {/* Header */}
       <header className="fixed top-0 left-0 right-0 z-40 bg-[#0a0a0a]/85 backdrop-blur-md border-b border-white/5">
         <div className="max-w-7xl mx-auto px-6 lg:px-10 h-20 flex items-center justify-between">
-          <button onClick={() => navigate('galleries')} className="flex items-center gap-3 group">
+          <button onClick={() => navigate('home')} className="flex items-center gap-3 group">
             <img
               src="/assets/images/WhatsApp_Image_2026-09-08_at_21.28.09-removebg-preview_(1).png"
               alt="krause.productions"
@@ -138,6 +144,7 @@ export function Portal({
 
       {/* Content */}
       <main className="pt-20">
+        {route === 'home' && <HomeSection settings={siteSettings} navigate={navigate} />}
         {route === 'portfolio' && <PortfolioSection />}
         {route === 'about' && <AboutSection settings={siteSettings} />}
         {route === 'impressum' && <ImpressumSection settings={siteSettings} />}
@@ -219,6 +226,7 @@ export function Portal({
             <span className="text-xs text-stone-500 tracking-widest uppercase">krause.productions</span>
           </div>
           <div className="flex items-center gap-6 text-xs text-stone-500">
+            <button onClick={() => navigate('home')} className="hover:text-stone-300">Home</button>
             <button onClick={() => navigate('galleries')} className="hover:text-stone-300">Galerien</button>
             <button onClick={() => navigate('portfolio')} className="hover:text-stone-300">Portfolio</button>
             <button onClick={() => navigate('about')} className="hover:text-stone-300">Kontakt</button>
@@ -282,6 +290,126 @@ function GalleryCard({ gallery, onOpen }: { gallery: Gallery; onOpen: () => void
         </div>
       </div>
     </button>
+  );
+}
+
+function HomeSection({ settings, navigate }: { settings: SiteSettings | null; navigate: (r: Route) => void }) {
+  const s = settings;
+  const [portfolioCount, setPortfolioCount] = useState<number | null>(null);
+  const [portfolioThumb, setPortfolioThumb] = useState<string | null>(null);
+
+  useEffect(() => {
+    portfolioApi
+      .get()
+      .then(({ images }) => {
+        setPortfolioCount(images.length);
+        setPortfolioThumb(images[0]?.image_url ?? null);
+      })
+      .catch(() => {
+        setPortfolioCount(0);
+        setPortfolioThumb(null);
+      });
+  }, []);
+
+  const instagramHandle = s?.about_instagram
+    ? s.about_instagram.replace(/^https?:\/\/(www\.)?instagram\.com\//, '').replace(/\/$/, '')
+    : '';
+  const taglineLines = (s?.home_tagline ?? '').split('\n').map((l) => l.trim()).filter(Boolean);
+
+  return (
+    <section className="px-6 py-16 max-w-lg mx-auto text-center">
+      <img
+        src="/assets/images/WhatsApp_Image_2026-09-08_at_21.28.09-removebg-preview_(1).png"
+        alt="krause.productions"
+        className="h-16 w-auto mx-auto mb-6 brightness-0 invert"
+      />
+      <h1 className="text-4xl font-light tracking-tight mb-2">krause.productions</h1>
+      {s?.home_name && <p className="text-stone-400 text-sm tracking-wide mb-1">{s.home_name}</p>}
+      {s?.home_location && (
+        <p className="flex items-center justify-center gap-1 text-stone-500 text-xs tracking-wide mb-6">
+          <MapPin className="w-3 h-3" /> {s.home_location}
+        </p>
+      )}
+
+      {(s?.about_email || s?.about_phone || s?.about_whatsapp) && (
+        <div className="flex items-center justify-center gap-2 flex-wrap mb-10">
+          {s?.about_email && (
+            <a
+              href={`mailto:${s.about_email}`}
+              className="flex items-center gap-1.5 text-xs text-stone-300 border border-white/15 rounded-full px-3.5 py-1.5 hover:border-white/30 hover:text-white transition-colors"
+            >
+              <Mail className="w-3.5 h-3.5" /> {s.about_email}
+            </a>
+          )}
+          {s?.about_phone && (
+            <a
+              href={`tel:${s.about_phone}`}
+              className="flex items-center gap-1.5 text-xs text-stone-300 border border-white/15 rounded-full px-3.5 py-1.5 hover:border-white/30 hover:text-white transition-colors"
+            >
+              <Phone className="w-3.5 h-3.5" /> {s.about_phone.replace(/^\+49/, '0')}
+            </a>
+          )}
+          {s?.about_whatsapp && (
+            <a
+              href={whatsAppLink(s.about_whatsapp)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-1.5 text-xs text-stone-300 border border-white/15 rounded-full px-3.5 py-1.5 hover:border-white/30 hover:text-white transition-colors"
+            >
+              <MessageCircle className="w-3.5 h-3.5" /> WhatsApp
+            </a>
+          )}
+        </div>
+      )}
+
+      {taglineLines.length > 0 && (
+        <>
+          <div className="border-t border-white/10 mb-8" />
+          <div className="space-y-1.5 mb-8">
+            {taglineLines.map((line, i) => (
+              <p key={i} className="text-stone-300 text-sm">{line}</p>
+            ))}
+          </div>
+        </>
+      )}
+
+      <div className="border-t border-white/10 mb-8" />
+
+      <button
+        onClick={() => navigate('portfolio')}
+        className="w-full flex items-center gap-4 bg-white/[0.03] border border-white/10 rounded-xl p-4 hover:border-white/20 transition-all text-left mb-10"
+      >
+        <span className="text-xs text-stone-500 font-mono">01</span>
+        <div className="flex-1">
+          <p className="text-stone-100 text-sm font-medium">Portfolio</p>
+          <p className="text-stone-500 text-xs">{portfolioCount ?? '…'} Items</p>
+        </div>
+        {portfolioThumb && (
+          <img src={portfolioThumb} alt="" className="w-12 h-12 rounded-lg object-cover flex-shrink-0" />
+        )}
+      </button>
+
+      {s?.about_instagram && (
+        <>
+          <p className="text-xs text-stone-500 tracking-widest uppercase mb-3">Find me</p>
+          <a
+            href={s.about_instagram}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center gap-3 bg-gradient-to-r from-purple-600 via-pink-600 to-orange-500 rounded-xl p-4 hover:opacity-90 transition-opacity"
+          >
+            <div className="w-10 h-10 rounded-lg bg-white/15 flex items-center justify-center flex-shrink-0">
+              <Instagram className="w-5 h-5 text-white" />
+            </div>
+            <div className="flex-1 text-left">
+              <p className="text-[10px] text-white/70 tracking-widest uppercase">Instagram</p>
+              <p className="text-white text-sm font-medium">@{instagramHandle}</p>
+            </div>
+            <span className="text-xs text-white bg-white/20 rounded-full px-3 py-1 flex-shrink-0">Follow</span>
+          </a>
+        </>
+      )}
+    </section>
   );
 }
 
@@ -355,6 +483,23 @@ function AboutSection({ settings }: { settings: SiteSettings | null }) {
             <p className="text-stone-200 text-sm">{(s?.about_phone ?? '+4917630151913').replace(/^\+49/, '0')}</p>
           </div>
         </a>
+
+        {s?.about_whatsapp && (
+          <a
+            href={whatsAppLink(s.about_whatsapp)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center gap-4 bg-white/[0.03] border border-white/10 rounded-xl p-5 hover:border-white/20 transition-all group"
+          >
+            <div className="w-12 h-12 rounded-full bg-white/5 flex items-center justify-center group-hover:bg-white/10 transition-colors">
+              <MessageCircle className="w-5 h-5 text-stone-300" />
+            </div>
+            <div>
+              <p className="text-xs text-stone-500 tracking-wide uppercase mb-0.5">WhatsApp</p>
+              <p className="text-stone-200 text-sm">{s.about_whatsapp.replace(/^\+49/, '0')}</p>
+            </div>
+          </a>
+        )}
       </div>
     </section>
   );
