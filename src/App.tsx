@@ -3,7 +3,7 @@ import { authApi } from '@/lib/api';
 import { Portal } from '@/components/Portal';
 import { Admin } from '@/components/Admin';
 
-type Route = 'portfolio' | 'galleries' | 'about' | 'admin' | 'gallery';
+type Route = 'portfolio' | 'galleries' | 'about' | 'admin' | 'gallery' | 'impressum';
 
 export default function App() {
   const [route, setRoute] = useState<Route>('portfolio');
@@ -27,7 +27,7 @@ export default function App() {
   useEffect(() => {
     const onHash = () => {
       const h = window.location.hash.replace('#', '');
-      if (h === 'admin' || h === 'portfolio' || h === 'galleries' || h === 'about') {
+      if (h === 'admin' || h === 'portfolio' || h === 'galleries' || h === 'about' || h === 'impressum') {
         setRoute(h);
         setGalleryToken(null);
       } else if (h.startsWith('gallery/')) {
@@ -36,7 +36,7 @@ export default function App() {
       }
     };
     window.addEventListener('hashchange', onHash);
-    if (hash === 'admin' || hash === 'portfolio' || hash === 'galleries' || hash === 'about') {
+    if (hash === 'admin' || hash === 'portfolio' || hash === 'galleries' || hash === 'about' || hash === 'impressum') {
       setRoute(hash);
     } else if (hash.startsWith('gallery/')) {
       setGalleryToken(hash.slice('gallery/'.length));

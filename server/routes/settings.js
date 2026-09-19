@@ -34,6 +34,7 @@ adminSettingsRouter.put('/site-settings', (req, res) => {
     watermark_position = existing.watermark_position,
     watermark_size = existing.watermark_size,
     drive_cache_quota_mb = existing.drive_cache_quota_mb,
+    impressum_text = existing.impressum_text,
   } = req.body ?? {};
   const mode = ['none', 'image', 'text'].includes(watermark_mode) ? watermark_mode : 'none';
   const opacity = Number.isFinite(Number(watermark_opacity)) ? Math.min(1, Math.max(0.1, Number(watermark_opacity))) : 0.5;
@@ -51,7 +52,8 @@ adminSettingsRouter.put('/site-settings', (req, res) => {
     `UPDATE site_settings SET hero_title = ?, hero_subtitle = ?, about_title = ?, about_subtitle = ?,
        about_instagram = ?, about_email = ?, about_phone = ?, permalink_base_url = ?,
        watermark_mode = ?, watermark_text = ?, watermark_image_url = ?, watermark_opacity = ?,
-       watermark_position = ?, watermark_size = ?, drive_cache_quota_mb = ?, updated_at = ? WHERE id = 1`,
+       watermark_position = ?, watermark_size = ?, drive_cache_quota_mb = ?, impressum_text = ?,
+       updated_at = ? WHERE id = 1`,
   ).run(
     hero_title,
     hero_subtitle,
@@ -68,6 +70,7 @@ adminSettingsRouter.put('/site-settings', (req, res) => {
     position,
     size,
     cacheQuotaMb,
+    impressum_text || '',
     new Date().toISOString(),
   );
   res.json(mapSiteSettings(getSettings()));

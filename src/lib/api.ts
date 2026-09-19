@@ -121,6 +121,7 @@ export type SiteSettings = {
   watermark_position: WatermarkPosition;
   watermark_size: number;
   drive_cache_quota_mb: number;
+  impressum_text: string;
   updated_at: string;
 };
 

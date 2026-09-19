@@ -81,6 +81,7 @@ export function mapSiteSettings(row) {
     watermark_position: row.watermark_position ?? 'bottom-right',
     watermark_size: row.watermark_size ?? 15,
     drive_cache_quota_mb: row.drive_cache_quota_mb ?? 5120,
+    impressum_text: row.impressum_text ?? '',
     updated_at: row.updated_at,
   };
 }

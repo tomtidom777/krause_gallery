@@ -8,7 +8,7 @@ import { PortfolioSection } from '@/components/PortfolioSection';
 import { FavoritesView } from '@/components/FavoritesView';
 import { CoverBanner } from '@/components/CoverBanner';
 
-type Route = 'portfolio' | 'galleries' | 'about' | 'admin' | 'gallery';
+type Route = 'portfolio' | 'galleries' | 'about' | 'admin' | 'gallery' | 'impressum';
 
 export function Portal({
   route,
@@ -140,6 +140,7 @@ export function Portal({
       <main className="pt-20">
         {route === 'portfolio' && <PortfolioSection />}
         {route === 'about' && <AboutSection settings={siteSettings} />}
+        {route === 'impressum' && <ImpressumSection settings={siteSettings} />}
         {route === 'gallery' && (
           <>
             {directLoading ? (
@@ -221,6 +222,7 @@ export function Portal({
             <button onClick={() => navigate('galleries')} className="hover:text-stone-300">Galerien</button>
             <button onClick={() => navigate('portfolio')} className="hover:text-stone-300">Portfolio</button>
             <button onClick={() => navigate('about')} className="hover:text-stone-300">Kontakt</button>
+            <button onClick={() => navigate('impressum')} className="hover:text-stone-300">Impressum</button>
             <button onClick={() => navigate('admin')} className="hover:text-stone-300">Admin</button>
           </div>
         </div>
@@ -280,6 +282,20 @@ function GalleryCard({ gallery, onOpen }: { gallery: Gallery; onOpen: () => void
         </div>
       </div>
     </button>
+  );
+}
+
+function ImpressumSection({ settings }: { settings: SiteSettings | null }) {
+  const text = settings?.impressum_text ?? '';
+  return (
+    <section className="px-6 lg:px-10 py-24 max-w-3xl mx-auto">
+      <h1 className="text-3xl md:text-4xl font-light tracking-tight mb-8">Impressum</h1>
+      {text ? (
+        <p className="text-stone-300 text-sm leading-relaxed whitespace-pre-wrap">{text}</p>
+      ) : (
+        <p className="text-stone-500 text-sm">Noch kein Impressum hinterlegt.</p>
+      )}
+    </section>
   );
 }
 
