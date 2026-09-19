@@ -316,7 +316,9 @@ function GalleryRow({
   onDeleteLink: () => void;
 }) {
   const [copied, setCopied] = useState(false);
+  const [copiedPassword, setCopiedPassword] = useState(false);
   const [showLink, setShowLink] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   // Prefer the stable Cloudflare Worker permalink (survives hosting/domain
   // changes, see public/docs/permalink-setup.html) when one is configured;
@@ -350,7 +352,15 @@ function GalleryRow({
         <div className="min-w-0">
           <div className="flex items-center gap-2">
             <h3 className="text-lg font-medium truncate">{gallery.name}</h3>
-            {gallery.protected && <Lock className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" />}
+            {gallery.protected && (
+              <button
+                onClick={() => setShowPassword(!showPassword)}
+                title="Passwort anzeigen"
+                className="flex-shrink-0"
+              >
+                <Lock className="w-3.5 h-3.5 text-amber-400 hover:text-amber-300 transition-colors" />
+              </button>
+            )}
             {gallery.unlisted && (
               <span title="Privat geteilt — nicht in der Übersicht">
                 <EyeOff className="w-3.5 h-3.5 text-stone-400 flex-shrink-0" />
@@ -399,6 +409,36 @@ function GalleryRow({
           <button onClick={onDeleteLink} className="text-xs text-red-400 hover:text-red-300 px-2 py-1 rounded hover:bg-red-500/10 transition-colors">
             Entfernen
           </button>
+        </div>
+      )}
+
+      {showPassword && gallery.protected && (
+        <div className="md:col-span-2 flex items-center gap-2 bg-white/[0.02] border border-white/5 rounded-lg p-3">
+          {gallery.password ? (
+            <>
+              <input
+                readOnly
+                value={gallery.password}
+                className="flex-1 bg-transparent text-xs text-stone-300 outline-none font-mono"
+                onFocus={(e) => e.target.select()}
+              />
+              <button
+                onClick={() => {
+                  navigator.clipboard.writeText(gallery.password!);
+                  setCopiedPassword(true);
+                  setTimeout(() => setCopiedPassword(false), 2000);
+                }}
+                className="text-stone-300 hover:text-white p-1.5 rounded hover:bg-white/5 transition-colors"
+              >
+                {copiedPassword ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
+              </button>
+            </>
+          ) : (
+            <p className="flex-1 text-xs text-stone-500">
+              Kein gespeichertes Passwort — wurde vor dieser Funktion gesetzt. Einmal neu setzen
+              (Bearbeiten → Passwortschutz), um es hier anzeigen zu können.
+            </p>
+          )}
         </div>
       )}
     </div>

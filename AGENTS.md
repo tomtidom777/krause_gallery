@@ -150,6 +150,21 @@ Each gallery has two independent flags:
   even without a password; add a gallery password too for stricter access
   control.
 
+The share password's plaintext is stored alongside its bcrypt hash
+(`gallery_secrets.password_plain`) so the admin can view it again later —
+click the lock icon next to a protected gallery in Admin → Galerien to
+reveal/copy it (`GalleryRow` in `Admin.tsx`). This is deliberately different
+from `ADMIN_PASSWORD` (the site login), which stays hash-only and
+non-recoverable: a gallery share password is a lightweight client-facing
+access code, not a real account credential, and platforms like this
+commonly let the owner look it back up. The plaintext column is only ever
+selected by the admin list query (`ADMIN_GALLERY_SELECT` in
+`server/routes/galleries.js`); every public gallery endpoint uses the plain
+`GALLERY_SELECT` instead, so `mapGallery()`'s `password` field is always
+`null` there. A gallery whose password was set before this feature shipped
+has no stored plaintext — the admin UI says so and the password must be
+re-set once (Bearbeiten → Passwortschutz) to make it visible.
+
 ## Gallery cover images
 Covers can be set three ways in the admin gallery dialog (`CoverImagePicker`):
 a pasted URL, a file uploaded from the admin's PC, or a Google Drive photo.

@@ -20,6 +20,12 @@ CREATE TABLE IF NOT EXISTS galleries (
 CREATE TABLE IF NOT EXISTS gallery_secrets (
   gallery_id TEXT PRIMARY KEY REFERENCES galleries(id) ON DELETE CASCADE,
   password_hash TEXT NOT NULL,
+  -- Kept in plain text (alongside the bcrypt hash used to actually verify
+  -- a visitor's entry) purely so the admin can look a gallery's share
+  -- password back up later -- this is a lightweight client-facing access
+  -- code, not an account credential, so recoverability matters more here
+  -- than for e.g. ADMIN_PASSWORD, which stays hash-only/non-recoverable.
+  password_plain TEXT,
   updated_at TEXT NOT NULL
 );
 
