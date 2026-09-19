@@ -137,7 +137,9 @@ export function AdminSiteSettings() {
         <h2 className="text-sm font-medium text-stone-200 tracking-wide uppercase">Impressum</h2>
         <p className="text-xs text-stone-500 leading-relaxed">
           Freier Text, öffentlich unter "Impressum" im Footer erreichbar. Leer lassen, um die Seite
-          auszublenden. Absätze durch Leerzeilen trennen — Zeilenumbrüche werden übernommen.
+          auszublenden. Absätze durch Leerzeilen trennen — Zeilenumbrüche werden übernommen. Ist
+          bereits mit einer Vorlage vorausgefüllt — Platzhalter in GROSSBUCHSTABEN durch deine
+          echten Angaben ersetzen (z.B. NAME, STRASSE UND HAUSNUMMER, TELEFONNUMMER).
         </p>
         <div>
           <label className="text-xs text-stone-400 tracking-wide uppercase block mb-1.5">Impressum-Text</label>
