@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { X, Download, Trash2, Heart, Lock } from 'lucide-react';
 import { loadFavorites, saveFavorites, type FavoriteEntry } from '@/lib/favorites';
+import { activityApi } from '@/lib/api';
 
 export function FavoritesView({ onClose }: { onClose: () => void }) {
   const [favorites, setFavorites] = useState<FavoriteEntry[]>(loadFavorites());
@@ -13,16 +14,20 @@ export function FavoritesView({ onClose }: { onClose: () => void }) {
   };
 
   const downloadAll = () => {
-    favorites
-      .filter((f) => !f.watermarked)
-      .forEach((f) => {
-        const a = document.createElement('a');
-        a.href = f.originalUrl;
-        a.download = f.title || 'foto';
-        a.target = '_blank';
-        a.rel = 'noopener';
-        a.click();
-      });
+    const downloadable = favorites.filter((f) => !f.watermarked);
+    downloadable.forEach((f) => {
+      const a = document.createElement('a');
+      a.href = f.originalUrl;
+      a.download = f.title || 'foto';
+      a.target = '_blank';
+      a.rel = 'noopener';
+      a.click();
+    });
+    if (downloadable.length > 0) {
+      activityApi
+        .logDownload({ gallery_name: 'Favoriten', detail: `Favoriten-Download – ${downloadable.length} Datei(en)` })
+        .catch(() => {});
+    }
   };
 
   return (

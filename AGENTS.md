@@ -447,6 +447,36 @@ site owner's real contact/hosting details) rather than a generic
 boilerplate — worth a lawyer's review before relying on it, especially the
 section on photos of identifiable people at events.
 
+## Activity feed
+Admin → "Aktivität" (`AdminActivity.tsx`) shows a notification-center-style
+feed of two event types, newest first: which file was last downloaded
+(single-photo download in the lightbox, a gallery ZIP, or the favorites
+bulk download — all client-side actions, since there's no server-side
+download endpoint to hook into otherwise) and when someone unlocked a
+password-protected gallery with the *correct* password (a wrong attempt is
+never logged). Backed by `activity_log` (`server/lib/activity.js`'s
+`logActivity()`, `server/routes/activity.js`) — deliberately stores no
+visitor-identifying data at all: no IP address, no user agent, no cookies
+or session id, just the event type, which gallery, a short detail string
+(e.g. a filename or "ZIP – 12 Datei(en)"), and a timestamp. Because no
+personal data is captured, this doesn't need a Datenschutzerklärung
+disclosure. `logActivity()` trims the table to the most recent 500 rows on
+every insert, so it's bounded without needing a retention job; the admin
+can also clear it entirely with the tab's "Leeren" button
+(`DELETE /admin/activity`).
+
+The download-side logging is inherently "trust the client" (any visitor's
+browser could POST a fake entry to `/api/activity/downloads`) since the
+files themselves are served as plain public static files with no
+per-request server hook to distinguish a deliberate download click from
+normal page rendering — an acceptable tradeoff for an owner-facing
+activity feed, not a security boundary. The endpoint does at least check
+that a given `gallery_id` refers to a real, published gallery before
+logging, to keep out obviously garbage entries. The gallery-unlock side is
+fully server-authoritative instead: it's logged directly inside the
+existing `POST /galleries/:id/unlock` route, only in the branch where
+`bcrypt.compareSync` actually succeeds.
+
 ## Notes
 - The app uses hash-based routing (`#admin`, `#portfolio`, `#galleries`, `#about`).
 - Backend routes live in `server/routes/`; the frontend talks to them through

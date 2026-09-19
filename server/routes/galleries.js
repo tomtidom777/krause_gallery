@@ -9,6 +9,7 @@ import { requireAdmin } from '../auth.js';
 import { mapGallery, mapPhoto, mapGalleryDriveFolder } from '../lib/serialize.js';
 import { ensureGalleryMediaFolder, deleteMediaFileIfLocal, deleteGalleryMediaFolder } from '../lib/media.js';
 import { syncDriveFolder } from '../lib/driveSync.js';
+import { logActivity } from '../lib/activity.js';
 
 // first_photo_url backs mapGallery()'s display_cover_url fallback (used
 // when auto_cover_banner is turned off and no explicit cover_url is set).
@@ -87,6 +88,7 @@ publicGalleriesRouter.post('/galleries/:id/unlock', (req, res) => {
   if (!password || !bcrypt.compareSync(password, secret.password_hash)) {
     return res.status(401).json({ error: 'invalid_password' });
   }
+  logActivity('gallery_unlock', { galleryId: gallery.id, galleryName: gallery.name });
   res.json({ photos: listPhotos(gallery.id) });
 });
 

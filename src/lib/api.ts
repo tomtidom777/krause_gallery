@@ -158,6 +158,15 @@ export type SiteSettings = {
   updated_at: string;
 };
 
+export type ActivityEvent = {
+  id: string;
+  type: 'download' | 'gallery_unlock';
+  gallery_id: string | null;
+  gallery_name: string;
+  detail: string;
+  created_at: string;
+};
+
 // ---------------------------------------------------------------------------
 // Admin auth (static credentials from server env vars — no user table)
 // ---------------------------------------------------------------------------
@@ -292,4 +301,22 @@ export const uploadsApi = {
     }
     return data as { url: string };
   },
+};
+
+// ---------------------------------------------------------------------------
+// Activity feed (admin-only "Aktivität" tab) — logs no visitor-identifying
+// data (no IP, no user agent), just which file/gallery and when.
+// ---------------------------------------------------------------------------
+
+export const activityApi = {
+  // Fire-and-forget: called right when a visitor clicks an actual download
+  // button (not on every image request). Failures are silently ignored by
+  // callers so a logging hiccup never blocks the download itself.
+  logDownload: (payload: { gallery_id?: string | null; gallery_name: string; detail: string }) =>
+    post<{ ok: true }>('/activity/downloads', payload),
+};
+
+export const adminActivityApi = {
+  list: () => get<ActivityEvent[]>('/admin/activity'),
+  clear: () => del<{ ok: true }>('/admin/activity'),
 };
