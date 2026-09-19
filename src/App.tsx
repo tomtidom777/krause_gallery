@@ -3,10 +3,12 @@ import { authApi } from '@/lib/api';
 import { Portal } from '@/components/Portal';
 import { Admin } from '@/components/Admin';
 
-type Route = 'portfolio' | 'galleries' | 'about' | 'admin' | 'gallery' | 'impressum';
+type Route = 'home' | 'portfolio' | 'galleries' | 'about' | 'admin' | 'gallery' | 'impressum';
+
+const KNOWN_ROUTES: Route[] = ['home', 'admin', 'portfolio', 'galleries', 'about', 'impressum'];
 
 export default function App() {
-  const [route, setRoute] = useState<Route>('portfolio');
+  const [route, setRoute] = useState<Route>('home');
   const [authenticated, setAuthenticated] = useState(false);
   const [authReady, setAuthReady] = useState(false);
 
@@ -27,8 +29,8 @@ export default function App() {
   useEffect(() => {
     const onHash = () => {
       const h = window.location.hash.replace('#', '');
-      if (h === 'admin' || h === 'portfolio' || h === 'galleries' || h === 'about' || h === 'impressum') {
-        setRoute(h);
+      if (KNOWN_ROUTES.includes(h as Route)) {
+        setRoute(h as Route);
         setGalleryToken(null);
       } else if (h.startsWith('gallery/')) {
         setGalleryToken(h.slice('gallery/'.length));
@@ -36,8 +38,8 @@ export default function App() {
       }
     };
     window.addEventListener('hashchange', onHash);
-    if (hash === 'admin' || hash === 'portfolio' || hash === 'galleries' || hash === 'about' || hash === 'impressum') {
-      setRoute(hash);
+    if (KNOWN_ROUTES.includes(hash as Route)) {
+      setRoute(hash as Route);
     } else if (hash.startsWith('gallery/')) {
       setGalleryToken(hash.slice('gallery/'.length));
       setRoute('gallery');

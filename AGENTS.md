@@ -228,6 +228,18 @@ item at once (`PUT .../watermark-all` endpoints in
 - Only applies to photos — videos are left alone entirely (no overlay, no
   download blocking), since it wouldn't protect anything meaningful there.
 
+## Homepage
+The default landing page (`#home`, also reached by clicking the logo in the
+header) is a single-page "link in bio"-style page (`HomeSection` in
+`Portal.tsx`) — logo, business name, `site_settings.home_name` (person's
+name) and `home_location`, then contact chip pills (email/phone/WhatsApp —
+only rendered if configured), a free-text tagline (`home_tagline`, one
+line per newline), a link card into the Portfolio (live item count +
+first image as thumbnail), and an Instagram "Follow" card. No map. All of
+it is editable in Admin → Startseite → "Homepage"/"Kontakt-Seite" —
+Instagram/email/phone/WhatsApp come from the same `about_*` fields used
+by the Kontakt page, so they only need to be set once.
+
 ## Impressum
 A free-text Impressum page (`site_settings.impressum_text`, edited as a
 plain textarea in Admin → Startseite → "Impressum") is publicly reachable

@@ -113,6 +113,10 @@ export type SiteSettings = {
   about_instagram: string;
   about_email: string;
   about_phone: string;
+  about_whatsapp: string;
+  home_name: string;
+  home_location: string;
+  home_tagline: string;
   permalink_base_url: string;
   watermark_mode: 'none' | 'image' | 'text';
   watermark_text: string;
