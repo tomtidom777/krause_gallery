@@ -42,6 +42,7 @@ export function GalleryView({ gallery, onBack }: { gallery: Gallery; onBack: () 
     try {
       const { photos } = await galleriesApi.unlock(gallery.id, passwordInput);
       setPhotos(photos);
+      setLoadingPhotos(false);
       setUnlocked(true);
     } catch {
       setPasswordError(true);
@@ -50,14 +51,19 @@ export function GalleryView({ gallery, onBack }: { gallery: Gallery; onBack: () 
   };
 
   useEffect(() => {
-    if (isProtected && !unlocked) return;
+    // Protected galleries have no session concept — checkPassword() already
+    // sets `photos` directly from the /unlock response. The public
+    // /photos endpoint always 401s for a protected gallery (it doesn't know
+    // this client just unlocked it), so re-fetching here would just wipe out
+    // the photos unlock just set.
+    if (isProtected) return;
     setLoadingPhotos(true);
     galleriesApi
       .photos(gallery.id)
       .then((data) => setPhotos(data))
       .catch(() => setPhotos([]))
       .finally(() => setLoadingPhotos(false));
-  }, [gallery.id, isProtected, unlocked]);
+  }, [gallery.id, isProtected]);
 
   const runZipDownload = async (which: 'all' | 'selection', items: GalleryPhoto[], watermarkExcluded = 0) => {
     if (items.length === 0 || zipping) return;
