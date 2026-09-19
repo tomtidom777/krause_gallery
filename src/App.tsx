@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { authApi } from '@/lib/api';
+import { authApi, siteSettingsApi } from '@/lib/api';
 import { Portal } from '@/components/Portal';
 import { Admin } from '@/components/Admin';
+import { applyFavicon } from '@/lib/favicon';
 
 type Route = 'home' | 'portfolio' | 'galleries' | 'about' | 'admin' | 'gallery' | 'impressum';
 
@@ -22,6 +23,13 @@ export default function App() {
 
   useEffect(() => {
     refreshSession();
+  }, []);
+
+  useEffect(() => {
+    siteSettingsApi
+      .get()
+      .then((s) => s?.favicon_url && applyFavicon(s.favicon_url))
+      .catch(() => {});
   }, []);
 
   const [galleryToken, setGalleryToken] = useState<string | null>(null);

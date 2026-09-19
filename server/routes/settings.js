@@ -39,6 +39,7 @@ adminSettingsRouter.put('/site-settings', (req, res) => {
     watermark_size = existing.watermark_size,
     drive_cache_quota_mb = existing.drive_cache_quota_mb,
     impressum_text = existing.impressum_text,
+    favicon_url = existing.favicon_url,
   } = req.body ?? {};
   const mode = ['none', 'image', 'text'].includes(watermark_mode) ? watermark_mode : 'none';
   const opacity = Number.isFinite(Number(watermark_opacity)) ? Math.min(1, Math.max(0.1, Number(watermark_opacity))) : 0.5;
@@ -58,7 +59,7 @@ adminSettingsRouter.put('/site-settings', (req, res) => {
        home_name = ?, home_location = ?, home_tagline = ?, permalink_base_url = ?,
        watermark_mode = ?, watermark_text = ?, watermark_image_url = ?, watermark_opacity = ?,
        watermark_position = ?, watermark_size = ?, drive_cache_quota_mb = ?, impressum_text = ?,
-       updated_at = ? WHERE id = 1`,
+       favicon_url = ?, updated_at = ? WHERE id = 1`,
   ).run(
     hero_title,
     hero_subtitle,
@@ -80,6 +81,7 @@ adminSettingsRouter.put('/site-settings', (req, res) => {
     size,
     cacheQuotaMb,
     impressum_text || '',
+    (favicon_url || '').trim(),
     new Date().toISOString(),
   );
   res.json(mapSiteSettings(getSettings()));

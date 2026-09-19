@@ -50,6 +50,7 @@ ensureColumn('site_settings', 'about_whatsapp', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('site_settings', 'home_name', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('site_settings', 'home_location', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('site_settings', 'home_tagline', "TEXT NOT NULL DEFAULT ''");
+ensureColumn('site_settings', 'favicon_url', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('portfolio_images', 'watermark_enabled', "INTEGER NOT NULL DEFAULT 0");
 ensureColumn('gallery_photos', 'watermark_enabled', "INTEGER NOT NULL DEFAULT 0");
 
@@ -64,10 +65,16 @@ db.prepare(
 ).run(now);
 
 db.prepare(
-  `INSERT INTO site_settings (id, hero_title, hero_subtitle, about_title, about_subtitle, about_instagram, about_email, about_phone, home_name, home_location, home_tagline, updated_at)
-   VALUES (1, 'Galerien', 'Alle veröffentlichten Aufträge — zum Ansehen und Herunterladen.', 'Kontakt', 'Fragen, Buchungen oder Anfragen — melde dich jederzeit.', 'https://instagram.com/krause.productions', 'tom.krause.email@gmx.de', '+4917630151913', 'Tom Krause', 'Kassel, Germany', '📷 Photo & 🎥 Video\n🎵 Concerts | Events | More\n📍 Based in Kassel', ?)
+  `INSERT INTO site_settings (id, hero_title, hero_subtitle, about_title, about_subtitle, about_instagram, about_email, about_phone, home_name, home_location, home_tagline, favicon_url, updated_at)
+   VALUES (1, 'Galerien', 'Alle veröffentlichten Aufträge — zum Ansehen und Herunterladen.', 'Kontakt', 'Fragen, Buchungen oder Anfragen — melde dich jederzeit.', 'https://instagram.com/krause.productions', 'tom.krause.email@gmx.de', '+4917630151913', 'Tom Krause', 'Kassel, Germany', '📷 Photo & 🎥 Video\n🎵 Concerts | Events | More\n📍 Based in Kassel', '/assets/images/favicon-kp.png', ?)
    ON CONFLICT (id) DO NOTHING`,
 ).run(now);
+
+// Backfills the shipped k/p logo as the favicon for databases that already
+// migrated past this column before it had a real default (ensureColumn
+// above only adds it with an empty string) — never overwrites a favicon an
+// admin already picked.
+db.prepare(`UPDATE site_settings SET favicon_url = '/assets/images/favicon-kp.png' WHERE id = 1 AND favicon_url = ''`).run();
 
 // One-time placeholder Impressum template (§5 TMG / §18 MStV) — only fills
 // it in while the field is still empty, so it never overwrites text an

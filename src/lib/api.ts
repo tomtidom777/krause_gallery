@@ -126,6 +126,7 @@ export type SiteSettings = {
   watermark_size: number;
   drive_cache_quota_mb: number;
   impressum_text: string;
+  favicon_url: string;
   updated_at: string;
 };
 
