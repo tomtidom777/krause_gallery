@@ -218,9 +218,12 @@ item at once (`PUT .../watermark-all` endpoints in
 ## Impressum
 A free-text Impressum page (`site_settings.impressum_text`, edited as a
 plain textarea in Admin → Startseite → "Impressum") is publicly reachable
-at `#impressum` and linked from the footer. Empty by default (renders a
-placeholder), since legal content (address, contact, etc.) has to come
-from the site owner rather than being invented.
+at `#impressum` and linked from the footer. Pre-filled once (on first
+migration/boot, only while the field is still empty — `server/db.js`)
+with a placeholder §5 TMG / §18 MStV template, its fill-in fields in
+CAPS (`VOR- UND NACHNAME`, `STRASSE UND HAUSNUMMER`, ...) so they're easy
+to find and replace with real data — never invented/guessed, since it's
+legal content the site owner has to supply themselves.
 
 ## Notes
 - The app uses hash-based routing (`#admin`, `#portfolio`, `#galleries`, `#about`).

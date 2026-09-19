@@ -64,3 +64,37 @@ db.prepare(
    VALUES (1, 'Galerien', 'Alle veröffentlichten Aufträge — zum Ansehen und Herunterladen.', 'Kontakt', 'Fragen, Buchungen oder Anfragen — melde dich jederzeit.', 'https://instagram.com/krause.productions', 'tom.krause.email@gmx.de', '+4917630151913', ?)
    ON CONFLICT (id) DO NOTHING`,
 ).run(now);
+
+// One-time placeholder Impressum template (§5 TMG / §18 MStV) — only fills
+// it in while the field is still empty, so it never overwrites text an
+// admin already entered. Placeholders in CAPS to make them easy to find
+// and replace in Admin -> Startseite -> Impressum.
+const IMPRESSUM_TEMPLATE = `Angaben gemäß § 5 TMG
+
+VOR- UND NACHNAME
+STRASSE UND HAUSNUMMER
+PLZ UND ORT
+
+Kontakt
+Telefon: TELEFONNUMMER
+E-Mail: E-MAIL-ADRESSE
+
+Umsatzsteuer-ID
+Umsatzsteuer-Identifikationsnummer gemäß § 27a Umsatzsteuergesetz:
+USTID-NUMMER
+(Diese Zeile entfernen, falls keine USt-IdNr. vorhanden ist bzw. die Kleinunternehmerregelung nach § 19 UStG gilt.)
+
+Verantwortlich für den Inhalt nach § 18 Abs. 2 MStV
+VOR- UND NACHNAME
+STRASSE UND HAUSNUMMER
+PLZ UND ORT
+
+EU-Streitschlichtung
+Die Europäische Kommission stellt eine Plattform zur Online-Streitbeilegung (OS) bereit: https://ec.europa.eu/consumers/odr/
+
+Verbraucherstreitbeilegung
+Wir sind nicht bereit oder verpflichtet, an Streitbeilegungsverfahren vor einer Verbraucherschlichtungsstelle teilzunehmen.`;
+
+db.prepare(`UPDATE site_settings SET impressum_text = ? WHERE id = 1 AND impressum_text = ''`).run(
+  IMPRESSUM_TEMPLATE,
+);
