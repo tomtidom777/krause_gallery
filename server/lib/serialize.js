@@ -87,6 +87,7 @@ export function mapSiteSettings(row) {
     drive_cache_quota_mb: row.drive_cache_quota_mb ?? 5120,
     impressum_text: row.impressum_text ?? '',
     favicon_url: row.favicon_url ?? '',
+    datenschutz_text: row.datenschutz_text ?? '',
     updated_at: row.updated_at,
   };
 }

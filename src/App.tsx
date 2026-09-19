@@ -4,9 +4,9 @@ import { Portal } from '@/components/Portal';
 import { Admin } from '@/components/Admin';
 import { applyFavicon } from '@/lib/favicon';
 
-type Route = 'home' | 'portfolio' | 'galleries' | 'about' | 'admin' | 'gallery' | 'impressum';
+type Route = 'home' | 'portfolio' | 'galleries' | 'about' | 'admin' | 'gallery' | 'impressum' | 'datenschutz';
 
-const KNOWN_ROUTES: Route[] = ['home', 'admin', 'portfolio', 'galleries', 'about', 'impressum'];
+const KNOWN_ROUTES: Route[] = ['home', 'admin', 'portfolio', 'galleries', 'about', 'impressum', 'datenschutz'];
 
 export default function App() {
   const [route, setRoute] = useState<Route>('home');

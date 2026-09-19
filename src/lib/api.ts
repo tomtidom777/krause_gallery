@@ -127,6 +127,7 @@ export type SiteSettings = {
   drive_cache_quota_mb: number;
   impressum_text: string;
   favicon_url: string;
+  datenschutz_text: string;
   updated_at: string;
 };
 

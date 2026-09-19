@@ -37,6 +37,7 @@ export function AdminSiteSettings() {
       permalink_base_url: settings.permalink_base_url,
       impressum_text: settings.impressum_text,
       favicon_url: settings.favicon_url,
+      datenschutz_text: settings.datenschutz_text,
     });
     setSaving(false);
     setSavedAt(true);
@@ -61,6 +62,7 @@ export function AdminSiteSettings() {
     permalink_base_url: '',
     impressum_text: '',
     favicon_url: '',
+    datenschutz_text: '',
     updated_at: '',
   };
 
@@ -250,6 +252,26 @@ export function AdminSiteSettings() {
             onChange={(e) => update('impressum_text', e.target.value)}
             rows={10}
             placeholder={'Firma / Name\nStraße Nr.\nPLZ Ort\n\nE-Mail: ...\nTelefon: ...'}
+            className="modal-input resize-y font-mono text-xs"
+          />
+        </div>
+      </div>
+
+      {/* Datenschutz */}
+      <div className="bg-white/[0.02] border border-white/10 rounded-xl p-6 space-y-4">
+        <h2 className="text-sm font-medium text-stone-200 tracking-wide uppercase">Datenschutzerklärung</h2>
+        <p className="text-xs text-stone-500 leading-relaxed">
+          Freier Text, öffentlich unter "Datenschutz" im Footer erreichbar. Leer lassen, um die
+          Seite auszublenden. Ist bereits mit einem Entwurf vorausgefüllt, der zu den tatsächlichen
+          Daten dieser App passt (keine Rechtsberatung — bei Unsicherheit lohnt sich eine Prüfung
+          durch eine Anwältin/einen Anwalt).
+        </p>
+        <div>
+          <label className="text-xs text-stone-400 tracking-wide uppercase block mb-1.5">Datenschutz-Text</label>
+          <textarea
+            value={s.datenschutz_text}
+            onChange={(e) => update('datenschutz_text', e.target.value)}
+            rows={16}
             className="modal-input resize-y font-mono text-xs"
           />
         </div>

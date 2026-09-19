@@ -51,6 +51,7 @@ ensureColumn('site_settings', 'home_name', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('site_settings', 'home_location', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('site_settings', 'home_tagline', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('site_settings', 'favicon_url', "TEXT NOT NULL DEFAULT ''");
+ensureColumn('site_settings', 'datenschutz_text', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('portfolio_images', 'watermark_enabled', "INTEGER NOT NULL DEFAULT 0");
 ensureColumn('gallery_photos', 'watermark_enabled', "INTEGER NOT NULL DEFAULT 0");
 
@@ -75,6 +76,83 @@ db.prepare(
 // above only adds it with an empty string) — never overwrites a favicon an
 // admin already picked.
 db.prepare(`UPDATE site_settings SET favicon_url = '/assets/images/favicon-kp.png' WHERE id = 1 AND favicon_url = ''`).run();
+
+// One-time drafted Datenschutzerklärung (GDPR privacy notice), only fills
+// it in while the field is still empty so it never overwrites text an
+// admin already edited. Reflects this app's actual data processing (no
+// analytics/tracking, no contact form, admin-only auth cookie, favorites
+// in localStorage, Drive used only as a backend tool) rather than a
+// generic boilerplate template — still worth a lawyer's review before
+// relying on it, especially the section on photos of identifiable people.
+const DATENSCHUTZ_TEXT = `1. Verantwortlicher
+
+Verantwortlicher für die Datenverarbeitung auf dieser Website im Sinne der Datenschutz-Grundverordnung (DSGVO) ist:
+
+Tom Krause
+krause.productions
+Meißnerstraße 90
+34134 Kassel
+
+E-Mail: tom.krause.email@gmx.de
+Telefon: 0176 30151913
+
+2. Ihre Rechte
+
+Ihnen stehen uns gegenüber grundsätzlich folgende Rechte hinsichtlich Ihrer personenbezogenen Daten zu:
+- Recht auf Auskunft (Art. 15 DSGVO)
+- Recht auf Berichtigung (Art. 16 DSGVO)
+- Recht auf Löschung (Art. 17 DSGVO)
+- Recht auf Einschränkung der Verarbeitung (Art. 18 DSGVO)
+- Recht auf Datenübertragbarkeit (Art. 20 DSGVO)
+- Recht auf Widerspruch gegen die Verarbeitung (Art. 21 DSGVO)
+
+Wenden Sie sich dazu jederzeit gerne an die oben genannte Kontaktadresse.
+
+Zudem steht Ihnen ein Beschwerderecht bei einer Datenschutz-Aufsichtsbehörde zu, z.B. bei der für Hessen zuständigen Aufsichtsbehörde:
+Der Hessische Beauftragte für Datenschutz und Informationsfreiheit
+Postfach 3163, 65021 Wiesbaden
+
+3. Hosting und Server-Logfiles
+
+Diese Website wird bei der Strato AG (Otto-Ostrowski-Straße 7, 10249 Berlin) auf einem eigenen Server (VPS) gehostet. Beim Aufruf der Website werden automatisch technische Informationen in Server-Logfiles gespeichert, die Ihr Browser übermittelt, insbesondere IP-Adresse, Datum und Uhrzeit der Anfrage, aufgerufene Seite, Browsertyp und -version, Betriebssystem sowie die verweisende URL (Referrer).
+
+Diese Daten dienen ausschließlich der technischen Bereitstellung und Absicherung des Betriebs (Art. 6 Abs. 1 lit. f DSGVO, berechtigtes Interesse an einem funktionsfähigen und sicheren Betrieb der Website), werden nicht mit anderen Datenquellen zusammengeführt und nach Ablauf der technisch erforderlichen Speicherdauer automatisch gelöscht.
+
+4. Cookies und lokale Speicherung im Browser
+
+Diese Website verwendet keine Tracking- oder Analyse-Cookies:
+- Ein einzelner technischer Cookie (krause_admin_session) wird ausschließlich gesetzt, wenn sich der Betreiber im internen Administrationsbereich der Website anmeldet. Besucher der öffentlichen Seiten erhalten diesen Cookie nicht.
+- Die Funktion "Favoriten" (Herz-Symbol) speichert eine Liste ausgewählter Fotos technisch bedingt lokal im Browser des jeweiligen Besuchers ("Local Storage"). Diese Daten verbleiben ausschließlich auf Ihrem Gerät, werden zu keinem Zeitpunkt an unseren Server übermittelt und lassen sich jederzeit durch Löschen der Browserdaten entfernen.
+
+Es findet auf dieser Website kein Einsatz von Google Analytics, Facebook-Pixel, eingebundenen Google-Fonts oder vergleichbaren Drittanbieter-Diensten statt.
+
+5. Google Drive (internes Werkzeug)
+
+Zur Verwaltung von Foto- und Videomaterial nutzt der Betreiber im internen Administrationsbereich optional Google Drive. Dort abgelegte Dateien werden serverseitig abgerufen und zwischengespeichert, bevor sie auf der Website angezeigt werden — der Browser der Websitebesucher stellt zu keinem Zeitpunkt eine eigene Verbindung zu Google-Servern her. Es werden dabei keine personenbezogenen Daten von Websitebesuchern an Google übermittelt.
+
+6. Kontaktaufnahme per E-Mail, WhatsApp und Instagram
+
+Auf dieser Website werden lediglich Links bereitgestellt, über die Sie uns außerhalb der Website direkt kontaktieren können. Es gibt kein Kontaktformular auf der Website — über die Website selbst werden keine Nachrichteninhalte gespeichert oder verarbeitet.
+
+E-Mail: Wenn Sie uns per E-Mail (tom.krause.email@gmx.de) kontaktieren, wird Ihre Anfrage inklusive aller darin enthaltenen personenbezogenen Daten (z.B. Name, E-Mail-Adresse, Inhalt der Nachricht) zum Zwecke der Bearbeitung Ihrer Anfrage gespeichert. Rechtsgrundlage ist Art. 6 Abs. 1 lit. b bzw. f DSGVO. Das E-Mail-Postfach wird bei GMX (1&1 Mail & Media GmbH) gehostet.
+
+WhatsApp: Sie können uns über die auf der Website verlinkte Rufnummer (0176 30151913) per WhatsApp kontaktieren. WhatsApp ist ein Dienst der WhatsApp Ireland Limited, einer Tochtergesellschaft der Meta Platforms, Inc. (USA). Beim Versenden einer Nachricht werden Ihre Telefonnummer und der Inhalt Ihrer Nachricht durch WhatsApp verarbeitet; hierbei kann es zu einer Übermittlung von Daten in die USA kommen. Es gilt die Datenschutzerklärung von WhatsApp (https://www.whatsapp.com/legal/privacy-policy). Nach Angaben von WhatsApp werden hierfür EU-Standardvertragsklauseln als Garantie für ein angemessenes Datenschutzniveau verwendet.
+
+Instagram: Sie können uns zudem über unser Instagram-Profil (@krause.productions) per Direktnachricht kontaktieren. Instagram wird von der Meta Platforms Ireland Limited betrieben. Es gilt die Datenschutzerklärung von Instagram (https://privacy.instagram.com/). Auch hierbei kann es zu einer Datenübermittlung in die USA kommen, für die Meta nach eigenen Angaben ebenfalls EU-Standardvertragsklauseln verwendet.
+
+Auf den technischen Ablauf und Umfang der Datenverarbeitung durch WhatsApp und Instagram/Meta haben wir keinen Einfluss.
+
+7. Veröffentlichung von Foto- und Videomaterial
+
+Ein Teil der auf dieser Website gezeigten Fotos und Videos entsteht im Rahmen von Veranstaltungen (z.B. Konzerten) und kann erkennbare Personen zeigen. Die Veröffentlichung solcher Aufnahmen erfolgt im Rahmen der jeweiligen Vereinbarung mit Veranstaltern/Auftraggebern bzw. auf Grundlage berechtigter Interessen im Sinne von Art. 6 Abs. 1 lit. f DSGVO unter Berücksichtigung des Kunsturhebergesetzes (KUG). Sollten Sie auf einer hier veröffentlichten Aufnahme erkennbar abgebildet sein und der Veröffentlichung widersprechen wollen, wenden Sie sich bitte an die oben genannte Kontaktadresse — wir werden Ihr Anliegen zeitnah prüfen.
+
+8. Aktualität und Änderung dieser Datenschutzerklärung
+
+Durch die Weiterentwicklung dieser Website oder Änderungen gesetzlicher Vorgaben kann es notwendig werden, diese Datenschutzerklärung anzupassen.`;
+
+db.prepare(`UPDATE site_settings SET datenschutz_text = ? WHERE id = 1 AND datenschutz_text = ''`).run(
+  DATENSCHUTZ_TEXT,
+);
 
 // One-time placeholder Impressum template (§5 TMG / §18 MStV) — only fills
 // it in while the field is still empty, so it never overwrites text an
