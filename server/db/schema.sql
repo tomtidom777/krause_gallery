@@ -80,6 +80,7 @@ CREATE TABLE IF NOT EXISTS site_settings (
   impressum_text TEXT NOT NULL DEFAULT '',
   favicon_url TEXT NOT NULL DEFAULT '',
   datenschutz_text TEXT NOT NULL DEFAULT '',
+  site_title TEXT NOT NULL DEFAULT 'KRAUSE Gallery — krause.productions',
   updated_at TEXT NOT NULL
 );
 

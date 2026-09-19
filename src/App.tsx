@@ -28,7 +28,10 @@ export default function App() {
   useEffect(() => {
     siteSettingsApi
       .get()
-      .then((s) => s?.favicon_url && applyFavicon(s.favicon_url))
+      .then((s) => {
+        if (s?.favicon_url) applyFavicon(s.favicon_url);
+        if (s?.site_title) document.title = s.site_title;
+      })
       .catch(() => {});
   }, []);
 

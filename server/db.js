@@ -52,6 +52,7 @@ ensureColumn('site_settings', 'home_location', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('site_settings', 'home_tagline', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('site_settings', 'favicon_url', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('site_settings', 'datenschutz_text', "TEXT NOT NULL DEFAULT ''");
+ensureColumn('site_settings', 'site_title', "TEXT NOT NULL DEFAULT 'KRAUSE Gallery — krause.productions'");
 ensureColumn('portfolio_images', 'watermark_enabled', "INTEGER NOT NULL DEFAULT 0");
 ensureColumn('gallery_photos', 'watermark_enabled', "INTEGER NOT NULL DEFAULT 0");
 
