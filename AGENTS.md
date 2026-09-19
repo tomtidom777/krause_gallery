@@ -66,6 +66,22 @@ rebuilds.
   docker compose -f docker-compose.image.yml up -d`) — defaults to always
   pulling `:latest`, or pin an exact version via `GALLERY_IMAGE` in the
   server's `.env`.
+- `docker-compose.watchtower.yml` — optional auto-update companion to
+  `docker-compose.image.yml`: a [Watchtower](https://containrrr.dev/watchtower/)
+  container that polls the registry (hourly by default) and automatically
+  pulls + recreates `krause-gallery` whenever `docker_push.bat` pushes a
+  new `:latest` image, so a server-side `docker compose pull && up -d`
+  after every push is no longer needed. Add it as its own stack in Dockge
+  (or `docker compose -f docker-compose.watchtower.yml up -d` directly) —
+  it only touches containers carrying the
+  `com.centurylabs.watchtower.enable=true` label (already set on
+  `krause-gallery` in `docker-compose.image.yml`), never other containers
+  on the same host. Requires `GALLERY_IMAGE` to stay on `:latest` (the
+  default) rather than a pinned version, since Watchtower detects updates
+  by that tag's digest changing. Also exposes an HTTP trigger endpoint
+  (`WATCHTOWER_HTTP_API_UPDATE`) for near-instant updates instead of
+  waiting for the poll — see the comments in the compose file for wiring
+  it into `docker_push.bat`.
 
 ## Admin login
 There is no user table / sign-up flow. The single admin account is

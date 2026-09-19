@@ -1,0 +1,35 @@
+services:
+  watchtower:
+    # Auto-updates containers after docker_push.bat pushes a new
+    # :latest image to the registry -- add this as its own stack in
+    # Dockge (or run "docker compose -f docker-compose.watchtower.yml up -d"
+    # directly), separate from krause-gallery's own stack, since Watchtower
+    # talks to the Docker daemon directly and watches labeled containers
+    # across the whole host rather than belonging to one particular stack.
+    image: containrrr/watchtower
+    container_name: watchtower
+    restart: unless-stopped
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    environment:
+      # Only touches containers carrying the
+      # com.centurylabs.watchtower.enable=true label (krause-gallery, via
+      # docker-compose.image.yml) -- never restarts unrelated containers
+      # on this host (the registry, NPM, other projects, ...).
+      WATCHTOWER_LABEL_ENABLE: "true"
+      # Removes the previous image after a successful update so pushed
+      # versions don't pile up on disk.
+      WATCHTOWER_CLEANUP: "true"
+      # Safety-net poll: checks the registry for a new :latest digest once
+      # an hour even if the HTTP trigger below is never called.
+      WATCHTOWER_POLL_INTERVAL: "3600"
+      # Optional near-instant path: POST http://<this-host>:8090/v1/update
+      # with "Authorization: Bearer <token>" (e.g. from docker_push.bat
+      # right after a successful push) to update immediately instead of
+      # waiting for the next poll. Change the token to a random value if
+      # you wire this up -- leave it as-is if you'd rather just rely on
+      # the hourly poll above.
+      WATCHTOWER_HTTP_API_UPDATE: "true"
+      WATCHTOWER_HTTP_API_TOKEN: "change-me-to-a-random-token"
+    ports:
+      - "8090:8080"
