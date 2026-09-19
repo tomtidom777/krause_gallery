@@ -168,9 +168,26 @@ re-set once (Bearbeiten → Passwortschutz) to make it visible.
 ## Gallery cover images
 Covers can be set three ways in the admin gallery dialog (`CoverImagePicker`):
 a pasted URL, a file uploaded from the admin's PC, or a Google Drive photo.
-Leaving it empty is also a valid choice — the site then renders an
-automatically generated gradient banner with the gallery's name, venue and
-year instead of a blank placeholder (`src/components/CoverBanner.tsx`).
+Leaving it empty is also a valid choice — by default the site then renders
+an automatically generated gradient banner with the gallery's name, venue
+and year instead of a blank placeholder (`src/components/CoverBanner.tsx`).
+
+That fallback banner can be turned off per gallery with the "Generiertes
+Banner … verwenden" checkbox right below the cover picker
+(`galleries.auto_cover_banner`, default on). Turned off, an empty cover
+falls back to the gallery's own first photo instead of the banner — useful
+once a gallery actually has photos and a real thumbnail is preferred over
+a generic name/date graphic. This fallback is computed fresh on every
+read (`display_cover_url` in `mapGallery()`, backed by a `first_photo_url`
+subquery in `GALLERY_SELECT`/`ADMIN_GALLERY_SELECT`,
+`server/routes/galleries.js`) rather than stored, so it always reflects
+the gallery's current photos — e.g. it clears itself back to '' (banner)
+if that first photo is later deleted and the banner is on, or updates to
+whatever is now first if the banner is off. Every gallery-cover render
+(`GalleryCard` in `Portal.tsx`, the admin gallery list thumbnail) uses
+`display_cover_url`, not the raw `cover_url`; only the admin edit dialog
+itself (`AdminGalleryModal.tsx`) reads/writes the raw `cover_url`, so
+setting an explicit cover is unaffected by this toggle either way.
 
 ## Google Drive integration (optional)
 The admin area's "Google Drive" tab lets you import photos/videos from Drive

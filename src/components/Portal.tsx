@@ -250,9 +250,9 @@ function GalleryCard({ gallery, onOpen }: { gallery: Gallery; onOpen: () => void
       className="group text-left relative overflow-hidden rounded-lg bg-white/[0.02] border border-white/5 hover:border-white/20 transition-all duration-500"
     >
       <div className="aspect-[4/5] overflow-hidden relative">
-        {gallery.cover_url ? (
+        {gallery.display_cover_url ? (
           <img
-            src={gallery.cover_url}
+            src={gallery.display_cover_url}
             alt={gallery.name}
             loading="lazy"
             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"

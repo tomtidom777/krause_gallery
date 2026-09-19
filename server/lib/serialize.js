@@ -21,6 +21,15 @@ export function mapGallery(row) {
     // (server/routes/galleries.js) -- undefined on every public query, so
     // this always maps to null there rather than ever leaking a password.
     password: row.password_plain ?? null,
+    // Whether an empty cover_url falls back to the generated name/venue/year
+    // banner (true, default) or to the gallery's own first photo (false).
+    auto_cover_banner: row.auto_cover_banner === undefined ? true : !!row.auto_cover_banner,
+    // What should actually be rendered as this gallery's cover: cover_url
+    // itself when set, else its first photo when the banner is turned off,
+    // else '' (frontend falls back to CoverBanner). Computed here rather
+    // than persisted, so it always reflects the gallery's current photos.
+    display_cover_url:
+      row.cover_url || (row.auto_cover_banner === 0 ? row.first_photo_url ?? '' : '') || '',
     photo_count: row.photo_count ?? undefined,
     share_token: row.share_token ?? undefined,
   };

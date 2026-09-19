@@ -13,6 +13,12 @@ CREATE TABLE IF NOT EXISTS galleries (
   unlisted INTEGER NOT NULL DEFAULT 0,
   drive_folder_id TEXT,
   media_folder TEXT,
+  -- When 1 (default) and cover_url is empty, the site shows the
+  -- auto-generated name/venue/year gradient banner (CoverBanner.tsx). When
+  -- turned off in the admin, the gallery's first photo is used as its
+  -- display cover instead (see first_photo_url in galleries.js's
+  -- GALLERY_SELECT / ADMIN_GALLERY_SELECT).
+  auto_cover_banner INTEGER NOT NULL DEFAULT 1,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );

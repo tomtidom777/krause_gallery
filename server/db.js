@@ -59,6 +59,7 @@ ensureColumn('gallery_photos', 'watermark_enabled', "INTEGER NOT NULL DEFAULT 0"
 ensureColumn('gallery_photos', 'drive_file_id', 'TEXT');
 ensureColumn('gallery_photos', 'drive_folder_ref_id', 'TEXT');
 ensureColumn('gallery_secrets', 'password_plain', 'TEXT');
+ensureColumn('galleries', 'auto_cover_banner', 'INTEGER NOT NULL DEFAULT 1');
 
 // One-time migration: the old model was one drive_folder_id column per
 // gallery; it's now a full gallery_drive_folders table (a gallery can

@@ -13,12 +13,22 @@ export function CoverImagePicker({
   name,
   venue,
   date,
+  autoBanner,
+  onAutoBannerChange,
+  fallbackPreviewUrl,
 }: {
   value: string;
   onChange: (url: string) => void;
   name: string;
   venue: string;
   date: string;
+  /** Whether an empty `value` falls back to the generated name/venue/year
+   * banner (true) or to the gallery's own first photo (false). */
+  autoBanner: boolean;
+  onAutoBannerChange: (enabled: boolean) => void;
+  /** The gallery's current first-photo URL, used as the live preview when
+   * `autoBanner` is off and no explicit cover is set. */
+  fallbackPreviewUrl?: string;
 }) {
   const [tab, setTab] = useState<Tab>('url');
   const [uploading, setUploading] = useState(false);
@@ -63,6 +73,8 @@ export function CoverImagePicker({
       <div className="mb-3 rounded-lg overflow-hidden h-36">
         {value ? (
           <img src={value} alt="" className="w-full h-full object-cover" />
+        ) : !autoBanner && fallbackPreviewUrl ? (
+          <img src={fallbackPreviewUrl} alt="" className="w-full h-full object-cover" />
         ) : (
           <CoverBanner name={name} venue={venue} date={date} className="w-full h-full" />
         )}
@@ -74,9 +86,24 @@ export function CoverImagePicker({
           onClick={() => onChange('')}
           className="text-xs text-stone-400 hover:text-red-400 flex items-center gap-1 mb-3 transition-colors"
         >
-          <X className="w-3.5 h-3.5" /> Titelbild entfernen — Banner mit Titel/Ort/Jahr verwenden
+          <X className="w-3.5 h-3.5" /> Titelbild entfernen
         </button>
       )}
+
+      <label className="flex items-center gap-2 text-xs text-stone-400 cursor-pointer mb-1">
+        <input
+          type="checkbox"
+          checked={autoBanner}
+          onChange={(e) => onAutoBannerChange(e.target.checked)}
+          className="accent-stone-400"
+        />
+        Generiertes Banner (Name/Ort/Jahr) verwenden, wenn kein Titelbild gesetzt ist
+      </label>
+      <p className="text-xs text-stone-500 mb-3">
+        {autoBanner
+          ? 'Ohne Titelbild wird ein Banner mit Name, Ort und Jahr angezeigt.'
+          : 'Ohne Titelbild wird stattdessen automatisch das erste Foto der Galerie als Titelbild verwendet.'}
+      </p>
 
       {/* Source tabs */}
       <div className="flex gap-2 mb-3">
