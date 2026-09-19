@@ -154,7 +154,15 @@ the Picker API not enabled for the Cloud project), every picker button
 automatically falls back to a classic dropdown-based folder/file list
 (`DriveFolderPicker.tsx`) that only needs the OAuth connection — Drive
 import still works without `GOOGLE_API_KEY` at all, just with a plainer
-UI and no arbitrary-depth folder browsing.
+UI and no arbitrary-depth folder browsing (a folder's contents are
+listed flat, one level, matching the underlying Drive `files.list` query
+by parent id — no subfolder tree/breadcrumb navigation).
+
+When adding photos/videos to a gallery or the portfolio, this classic
+picker lets you check several files in the selected folder and add them
+all in one go (`multiple` prop, checkbox list). The cover image picker
+(`CoverImagePicker.tsx`) keeps single-selection only, since a gallery has
+exactly one cover.
 
 ### Local cache of Drive originals
 Full-resolution Drive images (the "original" size used for lightbox

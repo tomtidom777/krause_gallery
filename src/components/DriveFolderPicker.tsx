@@ -9,14 +9,17 @@ export function DriveFolderPicker({
   mediaFilter = 'all',
   size = 'thumbnail',
   buttonLabel = 'Ausgewähltes Foto hinzufügen',
+  multiple = false,
 }: {
-  onPick: (fileId: string, fileName: string, isVideo: boolean) => void;
+  onPick: (fileId: string, fileName: string, isVideo: boolean) => void | Promise<void>;
   label?: string;
   /** Restrict the file list to images, videos, or both (default). */
   mediaFilter?: 'all' | 'image' | 'video';
   /** Which proxied image size onPick's fileId/url should resolve to. */
   size?: 'thumbnail' | 'full';
   buttonLabel?: string;
+  /** Allow checking several files in the folder and adding them all at once. */
+  multiple?: boolean;
 }) {
   const [folders, setFolders] = useState<DriveFolder[]>([]);
   const [loading, setLoading] = useState(false);
@@ -24,6 +27,8 @@ export function DriveFolderPicker({
   const [files, setFiles] = useState<Array<{ id: string; name: string; mimeType: string }>>([]);
   const [loadingFiles, setLoadingFiles] = useState(false);
   const [selectedFile, setSelectedFile] = useState('');
+  const [checkedFiles, setCheckedFiles] = useState<Set<string>>(new Set());
+  const [adding, setAdding] = useState(false);
   const [error, setError] = useState('');
 
   const loadFolders = async () => {
@@ -48,6 +53,7 @@ export function DriveFolderPicker({
   const loadFiles = async (folderId: string) => {
     setSelectedFolder(folderId);
     setSelectedFile('');
+    setCheckedFiles(new Set());
     if (!folderId) { setFiles([]); return; }
     setLoadingFiles(true);
     setError('');
@@ -72,6 +78,31 @@ export function DriveFolderPicker({
       isVideo,
     );
     setSelectedFile('');
+  };
+
+  const toggleChecked = (id: string) => {
+    setCheckedFiles((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleAllChecked = () => {
+    setCheckedFiles((prev) => (prev.size === files.length ? new Set() : new Set(files.map((f) => f.id))));
+  };
+
+  const handleAddChecked = async () => {
+    if (checkedFiles.size === 0 || adding) return;
+    setAdding(true);
+    for (const id of checkedFiles) {
+      const file = files.find((f) => f.id === id);
+      const isVideo = file?.mimeType?.includes('video/') ?? false;
+      await onPick(driveApi.imageUrl(id, size), file?.name ?? 'Media', isVideo);
+    }
+    setCheckedFiles(new Set());
+    setAdding(false);
   };
 
   return (
@@ -114,7 +145,7 @@ export function DriveFolderPicker({
         </p>
       )}
 
-      {files.length > 0 && (
+      {files.length > 0 && !multiple && (
         <>
           <select
             value={selectedFile}
@@ -133,6 +164,45 @@ export function DriveFolderPicker({
             className="text-xs bg-stone-100 text-stone-900 px-3 py-2 rounded-md font-medium hover:bg-white transition-colors disabled:opacity-50"
           >
             {buttonLabel}
+          </button>
+        </>
+      )}
+
+      {files.length > 0 && multiple && (
+        <>
+          <div className="flex items-center justify-between text-xs text-stone-400">
+            <span>{checkedFiles.size} von {files.length} ausgewählt</span>
+            <button type="button" onClick={toggleAllChecked} className="underline hover:text-stone-200 transition-colors">
+              {checkedFiles.size === files.length ? 'Keine' : 'Alle'} auswählen
+            </button>
+          </div>
+          <div className="max-h-48 overflow-y-auto space-y-1 border border-white/10 rounded-md p-2">
+            {files.map((f) => (
+              <label
+                key={f.id}
+                className="flex items-center gap-2 text-xs text-stone-300 hover:text-stone-100 px-1.5 py-1 rounded cursor-pointer"
+              >
+                <input
+                  type="checkbox"
+                  checked={checkedFiles.has(f.id)}
+                  onChange={() => toggleChecked(f.id)}
+                  className="accent-stone-300"
+                />
+                <span className="truncate">{f.name}</span>
+              </label>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={handleAddChecked}
+            disabled={checkedFiles.size === 0 || adding}
+            className="text-xs bg-stone-100 text-stone-900 px-3 py-2 rounded-md font-medium hover:bg-white transition-colors disabled:opacity-50"
+          >
+            {adding
+              ? 'Fügt hinzu …'
+              : checkedFiles.size > 0
+                ? `${checkedFiles.size} Datei(en) hinzufügen`
+                : buttonLabel}
           </button>
         </>
       )}
