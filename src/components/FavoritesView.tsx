@@ -2,9 +2,11 @@ import { useState } from 'react';
 import { X, Download, Trash2, Heart, Lock } from 'lucide-react';
 import { loadFavorites, saveFavorites, type FavoriteEntry } from '@/lib/favorites';
 import { activityApi } from '@/lib/api';
+import { downloadFilesIndividually } from '@/lib/downloads';
 
 export function FavoritesView({ onClose }: { onClose: () => void }) {
   const [favorites, setFavorites] = useState<FavoriteEntry[]>(loadFavorites());
+  const [downloading, setDownloading] = useState(false);
   const watermarkedCount = favorites.filter((f) => f.watermarked).length;
 
   const remove = (photoId: string) => {
@@ -13,21 +15,15 @@ export function FavoritesView({ onClose }: { onClose: () => void }) {
     setFavorites(next);
   };
 
-  const downloadAll = () => {
+  const downloadAll = async () => {
     const downloadable = favorites.filter((f) => !f.watermarked);
-    downloadable.forEach((f) => {
-      const a = document.createElement('a');
-      a.href = f.originalUrl;
-      a.download = f.title || 'foto';
-      a.target = '_blank';
-      a.rel = 'noopener';
-      a.click();
-    });
-    if (downloadable.length > 0) {
-      activityApi
-        .logDownload({ gallery_name: 'Favoriten', detail: `Favoriten-Download – ${downloadable.length} Datei(en)` })
-        .catch(() => {});
-    }
+    if (downloadable.length === 0 || downloading) return;
+    setDownloading(true);
+    await downloadFilesIndividually(downloadable.map((f) => ({ title: f.title, url: f.originalUrl })));
+    setDownloading(false);
+    activityApi
+      .logDownload({ gallery_name: 'Favoriten', detail: `${downloadable.length} Datei(en) einzeln` })
+      .catch(() => {});
   };
 
   return (
@@ -46,9 +42,10 @@ export function FavoritesView({ onClose }: { onClose: () => void }) {
             {favorites.some((f) => !f.watermarked) && (
               <button
                 onClick={downloadAll}
-                className="text-xs text-stone-300 hover:text-white flex items-center gap-1.5 transition-colors"
+                disabled={downloading}
+                className="text-xs text-stone-300 hover:text-white flex items-center gap-1.5 transition-colors disabled:opacity-50"
               >
-                <Download className="w-4 h-4" /> Alle herunterladen
+                <Download className="w-4 h-4" /> {downloading ? 'Lädt herunter …' : 'Alle herunterladen'}
               </button>
             )}
             <button onClick={onClose} className="text-stone-400 hover:text-white">
