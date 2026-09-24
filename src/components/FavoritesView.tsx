@@ -2,11 +2,16 @@ import { useState } from 'react';
 import { X, Download, Trash2, Heart, Lock } from 'lucide-react';
 import { loadFavorites, saveFavorites, type FavoriteEntry } from '@/lib/favorites';
 import { activityApi } from '@/lib/api';
-import { downloadFilesIndividually } from '@/lib/downloads';
+import { downloadFilesAsZip } from '@/lib/downloads';
 
 export function FavoritesView({ onClose }: { onClose: () => void }) {
   const [favorites, setFavorites] = useState<FavoriteEntry[]>(loadFavorites());
   const [downloading, setDownloading] = useState(false);
+  const [downloadProgress, setDownloadProgress] = useState<{
+    done: number;
+    total: number;
+    stage: 'fetching' | 'zipping';
+  }>({ done: 0, total: 0, stage: 'fetching' });
   const watermarkedCount = favorites.filter((f) => f.watermarked).length;
 
   const remove = (photoId: string) => {
@@ -19,10 +24,15 @@ export function FavoritesView({ onClose }: { onClose: () => void }) {
     const downloadable = favorites.filter((f) => !f.watermarked);
     if (downloadable.length === 0 || downloading) return;
     setDownloading(true);
-    await downloadFilesIndividually(downloadable.map((f) => ({ title: f.title, url: f.originalUrl })));
+    setDownloadProgress({ done: 0, total: downloadable.length, stage: 'fetching' });
+    await downloadFilesAsZip(
+      downloadable.map((f) => ({ title: f.title, url: f.originalUrl })),
+      'favoriten',
+      (done, total, stage) => setDownloadProgress({ done, total, stage }),
+    );
     setDownloading(false);
     activityApi
-      .logDownload({ gallery_name: 'Favoriten', detail: `${downloadable.length} Datei(en) einzeln` })
+      .logDownload({ gallery_name: 'Favoriten', detail: `ZIP – ${downloadable.length} Datei(en)` })
       .catch(() => {});
   };
 
@@ -45,7 +55,12 @@ export function FavoritesView({ onClose }: { onClose: () => void }) {
                 disabled={downloading}
                 className="text-xs text-stone-300 hover:text-white flex items-center gap-1.5 transition-colors disabled:opacity-50"
               >
-                <Download className="w-4 h-4" /> {downloading ? 'Lädt herunter …' : 'Alle herunterladen'}
+                <Download className="w-4 h-4" />
+                {downloading
+                  ? downloadProgress.stage === 'zipping'
+                    ? 'ZIP wird erstellt …'
+                    : `Lade ${downloadProgress.done}/${downloadProgress.total} …`
+                  : 'Alle herunterladen'}
               </button>
             )}
             <button onClick={onClose} className="text-stone-400 hover:text-white">
@@ -53,6 +68,19 @@ export function FavoritesView({ onClose }: { onClose: () => void }) {
             </button>
           </div>
         </div>
+        {downloading && (
+          <div className="h-1 bg-white/10 overflow-hidden">
+            <div
+              className={`h-full bg-stone-300 transition-all ${downloadProgress.stage === 'zipping' ? 'animate-pulse' : ''}`}
+              style={{
+                width:
+                  downloadProgress.stage === 'zipping'
+                    ? '100%'
+                    : `${downloadProgress.total > 0 ? (downloadProgress.done / downloadProgress.total) * 100 : 0}%`,
+              }}
+            />
+          </div>
+        )}
 
         <div className="p-6">
           {favorites.length === 0 ? (

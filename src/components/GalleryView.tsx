@@ -4,7 +4,7 @@ import { activityApi, galleriesApi, siteSettingsApi } from '@/lib/api';
 import type { Gallery, GalleryPhoto, SiteSettings } from '@/lib/api';
 import { formatDate } from '@/lib/format';
 import { toggleFavorite, isFavorite, type FavoriteEntry } from '@/lib/favorites';
-import { downloadFilesIndividually } from '@/lib/downloads';
+import { downloadFilesAsZip } from '@/lib/downloads';
 import { WatermarkOverlay } from '@/components/WatermarkOverlay';
 import { isWatermarkConfigured } from '@/lib/watermark';
 
@@ -19,7 +19,11 @@ export function GalleryView({ gallery, onBack }: { gallery: Gallery; onBack: () 
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [downloading, setDownloading] = useState<'all' | 'selection' | null>(null);
-  const [downloadProgress, setDownloadProgress] = useState({ done: 0, total: 0 });
+  const [downloadProgress, setDownloadProgress] = useState<{
+    done: number;
+    total: number;
+    stage: 'fetching' | 'zipping';
+  }>({ done: 0, total: 0, stage: 'fetching' });
   const [downloadNote, setDownloadNote] = useState('');
   const [siteSettings, setSiteSettings] = useState<SiteSettings | null>(null);
 
@@ -69,23 +73,29 @@ export function GalleryView({ gallery, onBack }: { gallery: Gallery; onBack: () 
     if (items.length === 0 || downloading) return;
     setDownloading(which);
     setDownloadNote('');
-    setDownloadProgress({ done: 0, total: items.length });
+    setDownloadProgress({ done: 0, total: items.length, stage: 'fetching' });
     try {
-      await downloadFilesIndividually(
+      const { failed } = await downloadFilesAsZip(
         items.map((photo) => ({
           title: photo.title,
           url: photo.media_type === 'video' && photo.video_url ? photo.video_url : photo.original_url,
         })),
-        (done, total) => setDownloadProgress({ done, total }),
+        `${gallery.name}${which === 'selection' ? '-auswahl' : ''}`,
+        (done, total, stage) => setDownloadProgress({ done, total, stage }),
       );
+      const notes: string[] = [];
       if (watermarkExcluded > 0) {
-        setDownloadNote(`${watermarkExcluded} wasserzeichengeschützte Datei(en) wurden nicht mit heruntergeladen.`);
+        notes.push(`${watermarkExcluded} wasserzeichengeschützte Datei(en) wurden nicht mit heruntergeladen.`);
       }
+      if (failed > 0) {
+        notes.push(`${failed} Datei(en) konnten nicht geladen werden und fehlen im ZIP.`);
+      }
+      setDownloadNote(notes.join(' '));
       activityApi
         .logDownload({
           gallery_id: gallery.id,
           gallery_name: gallery.name,
-          detail: `${items.length} Datei(en) einzeln`,
+          detail: `ZIP – ${items.length} Datei(en)`,
         })
         .catch(() => {});
     } catch {
@@ -216,9 +226,24 @@ export function GalleryView({ gallery, onBack }: { gallery: Gallery; onBack: () 
             )}
           </div>
           {downloading && (
-            <p className="text-xs text-stone-500 mb-4">
-              Download {downloadProgress.done}/{downloadProgress.total} …
-            </p>
+            <div className="mb-4 space-y-1.5">
+              <p className="text-xs text-stone-500">
+                {downloadProgress.stage === 'zipping'
+                  ? 'ZIP wird erstellt …'
+                  : `Lade ${downloadProgress.done}/${downloadProgress.total} …`}
+              </p>
+              <div className="h-1.5 rounded-full bg-white/10 overflow-hidden max-w-xs">
+                <div
+                  className={`h-full bg-stone-300 transition-all ${downloadProgress.stage === 'zipping' ? 'animate-pulse' : ''}`}
+                  style={{
+                    width:
+                      downloadProgress.stage === 'zipping'
+                        ? '100%'
+                        : `${downloadProgress.total > 0 ? (downloadProgress.done / downloadProgress.total) * 100 : 0}%`,
+                  }}
+                />
+              </div>
+            </div>
           )}
           {downloadNote && <p className="text-xs text-amber-400 mb-4">{downloadNote}</p>}
 

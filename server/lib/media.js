@@ -37,6 +37,44 @@ export async function createImagePreview(originalPath, destDir) {
   }
 }
 
+// Bounded-concurrency background pass generating resized previews for a
+// batch of just-uploaded photos, run *after* the media-upload request has
+// already responded (server/routes/galleries.js). Decoding/resizing a full
+// camera-resolution JPEG with the pure-JS Jimp decoder (no native image
+// library, by design -- see the module comment above) can take several
+// seconds per photo; doing this inline for a whole batch used to make the
+// response itself take long enough to trip a reverse proxy's own gateway
+// timeout (504) well before the actual file transfer was ever the
+// bottleneck. Each job's photo row already has its own original as an
+// interim preview_url (set by the route before responding), so this only
+// has to swap it out once the real preview is ready -- if it never
+// finishes (server restart before this completes), the original just
+// keeps serving as the preview, same as the existing undecodable-file
+// fallback.
+const PREVIEW_CONCURRENCY = 2;
+
+export async function generatePreviewsInBackground(jobs, destDir, mediaFolder) {
+  let next = 0;
+  async function worker() {
+    while (next < jobs.length) {
+      const job = jobs[next];
+      next += 1;
+      try {
+        const previewFilename = await createImagePreview(job.filePath, destDir);
+        if (previewFilename) {
+          db.prepare('UPDATE gallery_photos SET preview_url = ? WHERE id = ?').run(
+            `/media/${mediaFolder}/${previewFilename}`,
+            job.id,
+          );
+        }
+      } catch (err) {
+        console.error('Hintergrund-Vorschau fehlgeschlagen:', err);
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(PREVIEW_CONCURRENCY, jobs.length) }, worker));
+}
+
 const INVALID_CHARS = /[<>:"/\\|?*\x00-\x1F]/g;
 
 function sanitizePart(value) {

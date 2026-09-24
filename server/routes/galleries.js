@@ -7,7 +7,12 @@ import { db } from '../db.js';
 import { env } from '../env.js';
 import { requireAdmin } from '../auth.js';
 import { mapGallery, mapPhoto, mapGalleryDriveFolder } from '../lib/serialize.js';
-import { ensureGalleryMediaFolder, deleteMediaFileIfLocal, deleteGalleryMediaFolder, createImagePreview } from '../lib/media.js';
+import {
+  ensureGalleryMediaFolder,
+  deleteMediaFileIfLocal,
+  deleteGalleryMediaFolder,
+  generatePreviewsInBackground,
+} from '../lib/media.js';
 import { syncDriveFolder } from '../lib/driveSync.js';
 import { logActivity } from '../lib/activity.js';
 
@@ -280,7 +285,10 @@ const mediaUpload = multer({
 adminGalleriesRouter.post('/galleries/:id/media-upload', (req, res) => {
   if (!getGalleryRow(req.params.id)) return res.status(404).json({ error: 'not_found' });
 
-  mediaUpload.array('files', 50)(req, res, async (err) => {
+  // 300 files -- generous for a full event shoot uploaded as one batch,
+  // matching what a folder-of-photos upload from the admin's PC actually
+  // looks like in practice.
+  mediaUpload.array('files', 300)(req, res, async (err) => {
     if (err) {
       const message =
         err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE'
@@ -306,37 +314,43 @@ adminGalleriesRouter.post('/galleries/:id/media-upload', (req, res) => {
       const now = new Date().toISOString();
       const destDir = path.join(env.mediaDir, gallery.media_folder);
 
+      // Insert every row immediately with its own original as the (interim)
+      // preview_url -- no per-file image decoding here. Resizing a batch of
+      // full camera-resolution photos with Jimp (pure-JS, no native image
+      // library -- see server/lib/media.js) can take several seconds per
+      // photo, and doing that inline for a whole folder used to make this
+      // response itself slow enough to trip a reverse proxy's own gateway
+      // timeout (504) well before the upload transfer was ever the
+      // bottleneck. The real, resized previews are generated afterward in
+      // the background (generatePreviewsInBackground below) and swapped in
+      // once ready; until then the grid just loads the originals, same as
+      // the existing fallback for a file Jimp can't decode at all.
       const photos = [];
+      const previewJobs = [];
       for (let idx = 0; idx < files.length; idx++) {
         const file = files[idx];
         const isVideo = file.mimetype.startsWith('video/');
         const url = `/media/${gallery.media_folder}/${file.filename}`;
-        // Resized JPEG preview for the grid -- otherwise the masonry
-        // layout would load the full, camera-resolution original just to
-        // show a thumbnail-sized crop, which is what made galleries full
-        // of PC-uploaded photos take forever to load. Falls back to the
-        // original itself if the file can't be decoded as an image.
-        let previewUrl = url;
-        if (!isVideo) {
-          const previewFilename = await createImagePreview(file.path, destDir);
-          if (previewFilename) previewUrl = `/media/${gallery.media_folder}/${previewFilename}`;
-        }
         const id = crypto.randomUUID();
         insertStmt.run(
           id,
           gallery.id,
           file.originalname.replace(/\.[^/.]+$/, ''),
-          previewUrl,
+          url,
           url,
           maxOrderRow.max_order + idx + 1,
           isVideo ? 'video' : 'photo',
           isVideo ? url : null,
           now,
         );
+        if (!isVideo) previewJobs.push({ id, filePath: file.path });
         photos.push(mapPhoto(db.prepare('SELECT * FROM gallery_photos WHERE id = ?').get(id)));
       }
 
       res.status(201).json({ inserted: photos.length, photos });
+      generatePreviewsInBackground(previewJobs, destDir, gallery.media_folder).catch((bgErr) => {
+        console.error('Hintergrund-Vorschau-Generierung fehlgeschlagen:', bgErr);
+      });
     } catch (procErr) {
       console.error('media-upload Verarbeitung fehlgeschlagen:', procErr);
       res.status(500).json({ error: 'Verarbeitung der hochgeladenen Dateien fehlgeschlagen.' });
