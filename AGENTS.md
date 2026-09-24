@@ -365,24 +365,38 @@ request to the real public thumbnail endpoint first, and only falls back
 to serving the cached file if that fails.
 
 ## Downloads
-"Alle herunterladen"/"Auswahl herunterladen" in a gallery (`GalleryView.tsx`),
-the single-photo download button in its lightbox, and "Alle herunterladen"
-in the favorites view (`FavoritesView.tsx`) all trigger a separate browser
-download per file (`downloadFilesIndividually()` in `src/lib/downloads.ts`)
-rather than bundling them into a ZIP. Each file's own URL is downloaded
-directly (an `<a download>` click per file, filenames sanitized and
-de-duplicated), with a short delay between clicks — firing many downloads
-in the same tick makes most browsers treat it as popup spam and silently
-block everything after the first one or two.
+"Alle herunterladen"/"Auswahl herunterladen" in a gallery (`GalleryView.tsx`)
+and "Alle herunterladen" in the favorites view (`FavoritesView.tsx`) bundle
+every selected file into a single ZIP archive client-side
+(`downloadFilesAsZip()` in `src/lib/downloads.ts`, using `jszip`) and trigger
+exactly one browser download — one progress bar that fills up as files are
+fetched, then a short "ZIP wird erstellt …" step while the archive is
+assembled, rather than a flood of individual downloads that most browsers
+throttle/block past the first one or two, or a barrage of images trickling
+in one by one. The single-photo download button in the lightbox is
+unaffected — it always downloaded just that one file directly and still
+does.
 
-This replaced an earlier ZIP approach (`jszip`, fetching every photo as a
-blob and zipping client-side) that could fail silently for photos whose
-`original_url` didn't happen to match the site's current origin — a
-cross-origin `fetch()` for the blob step hits CORS, while a plain
-`<a href>` navigation (what's used now, and what the single-photo download
-button already did) doesn't need same-origin access at all, so it keeps
-working regardless of the URL's origin. It also dropped the `jszip`
-dependency entirely (a meaningful chunk of the frontend bundle).
+An earlier version of this ZIP feature fetched every photo's bytes with a
+plain client-side `fetch()`, which silently dropped any photo whose
+`original_url` pointed at a different origin than the site itself — an
+admin-pasted external URL, or a pre-relative-URL-fix absolute Drive link —
+since `fetch()` enforces CORS and most foreign hosts don't send the headers
+needed to allow it (a plain `<a href>` download, unaffected by CORS, is what
+made the single-photo/lightbox download always work regardless). Fixed by
+adding a same-origin escape hatch: `GET /api/download-proxy?url=...`
+(`server/routes/downloadProxy.js`) fetches the real file *server-side* --
+where CORS doesn't apply at all -- and streams it back same-origin, so the
+browser's `fetch()` never talks to a foreign origin directly. `downloads.ts`
+routes through it automatically (`toFetchable()`) for any URL that isn't
+already same-origin; local media/uploads and the Drive image proxy (already
+same-origin) skip it entirely. The proxy only allows `http(s)` targets and
+resolves+rejects any hostname/IP that's loopback/private/link-local first
+(basic SSRF guard, since the `url` query param is otherwise attacker-
+controlled), caps the streamed size at 200 MB, and times out after 20s. A
+photo whose fetch still fails outright (dead link, timeout) is skipped and
+counted rather than aborting the whole ZIP -- the UI shows how many were
+left out, same pattern as the existing watermark-exclusion note.
 
 ## Watermarking (optional)
 The admin area's "Wasserzeichen" tab configures one watermark globally —
