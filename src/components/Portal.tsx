@@ -267,7 +267,6 @@ function GalleryCard({ gallery, onOpen }: { gallery: Gallery; onOpen: () => void
             name={gallery.name}
             venue={gallery.venue}
             date={gallery.date}
-            showText={false}
             className="w-full h-full"
           />
         )}

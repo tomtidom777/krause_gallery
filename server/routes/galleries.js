@@ -7,7 +7,7 @@ import { db } from '../db.js';
 import { env } from '../env.js';
 import { requireAdmin } from '../auth.js';
 import { mapGallery, mapPhoto, mapGalleryDriveFolder } from '../lib/serialize.js';
-import { ensureGalleryMediaFolder, deleteMediaFileIfLocal, deleteGalleryMediaFolder } from '../lib/media.js';
+import { ensureGalleryMediaFolder, deleteMediaFileIfLocal, deleteGalleryMediaFolder, createImagePreview } from '../lib/media.js';
 import { syncDriveFolder } from '../lib/driveSync.js';
 import { logActivity } from '../lib/activity.js';
 
@@ -280,7 +280,7 @@ const mediaUpload = multer({
 adminGalleriesRouter.post('/galleries/:id/media-upload', (req, res) => {
   if (!getGalleryRow(req.params.id)) return res.status(404).json({ error: 'not_found' });
 
-  mediaUpload.array('files', 50)(req, res, (err) => {
+  mediaUpload.array('files', 50)(req, res, async (err) => {
     if (err) {
       const message =
         err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE'
@@ -295,33 +295,52 @@ adminGalleriesRouter.post('/galleries/:id/media-upload', (req, res) => {
     const files = req.files ?? [];
     if (files.length === 0) return res.status(400).json({ error: 'Keine Dateien erhalten.' });
 
-    const maxOrderRow = db
-      .prepare('SELECT COALESCE(MAX(sort_order), 0) AS max_order FROM gallery_photos WHERE gallery_id = ?')
-      .get(gallery.id);
-    const insertStmt = db.prepare(
-      `INSERT INTO gallery_photos (id, gallery_id, title, preview_url, original_url, sort_order, media_type, video_url, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    );
-    const now = new Date().toISOString();
-    const photos = files.map((file, idx) => {
-      const isVideo = file.mimetype.startsWith('video/');
-      const url = `/media/${gallery.media_folder}/${file.filename}`;
-      const id = crypto.randomUUID();
-      insertStmt.run(
-        id,
-        gallery.id,
-        file.originalname.replace(/\.[^/.]+$/, ''),
-        url,
-        url,
-        maxOrderRow.max_order + idx + 1,
-        isVideo ? 'video' : 'photo',
-        isVideo ? url : null,
-        now,
+    try {
+      const maxOrderRow = db
+        .prepare('SELECT COALESCE(MAX(sort_order), 0) AS max_order FROM gallery_photos WHERE gallery_id = ?')
+        .get(gallery.id);
+      const insertStmt = db.prepare(
+        `INSERT INTO gallery_photos (id, gallery_id, title, preview_url, original_url, sort_order, media_type, video_url, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       );
-      return mapPhoto(db.prepare('SELECT * FROM gallery_photos WHERE id = ?').get(id));
-    });
+      const now = new Date().toISOString();
+      const destDir = path.join(env.mediaDir, gallery.media_folder);
 
-    res.status(201).json({ inserted: photos.length, photos });
+      const photos = [];
+      for (let idx = 0; idx < files.length; idx++) {
+        const file = files[idx];
+        const isVideo = file.mimetype.startsWith('video/');
+        const url = `/media/${gallery.media_folder}/${file.filename}`;
+        // Resized JPEG preview for the grid -- otherwise the masonry
+        // layout would load the full, camera-resolution original just to
+        // show a thumbnail-sized crop, which is what made galleries full
+        // of PC-uploaded photos take forever to load. Falls back to the
+        // original itself if the file can't be decoded as an image.
+        let previewUrl = url;
+        if (!isVideo) {
+          const previewFilename = await createImagePreview(file.path, destDir);
+          if (previewFilename) previewUrl = `/media/${gallery.media_folder}/${previewFilename}`;
+        }
+        const id = crypto.randomUUID();
+        insertStmt.run(
+          id,
+          gallery.id,
+          file.originalname.replace(/\.[^/.]+$/, ''),
+          previewUrl,
+          url,
+          maxOrderRow.max_order + idx + 1,
+          isVideo ? 'video' : 'photo',
+          isVideo ? url : null,
+          now,
+        );
+        photos.push(mapPhoto(db.prepare('SELECT * FROM gallery_photos WHERE id = ?').get(id)));
+      }
+
+      res.status(201).json({ inserted: photos.length, photos });
+    } catch (procErr) {
+      console.error('media-upload Verarbeitung fehlgeschlagen:', procErr);
+      res.status(500).json({ error: 'Verarbeitung der hochgeladenen Dateien fehlgeschlagen.' });
+    }
   });
 });
 

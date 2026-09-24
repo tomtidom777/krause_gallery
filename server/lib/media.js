@@ -6,8 +6,36 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { Jimp } from 'jimp';
 import { db } from '../db.js';
 import { env } from '../env.js';
+
+// Max width for the resized preview used in gallery/portfolio grids (the
+// masonry layout renders photos at a fixed column width well under this,
+// so this comfortably covers even a wide desktop/retina column).
+const PREVIEW_MAX_WIDTH = 1600;
+
+// Generates a resized JPEG preview next to a locally-uploaded photo, so the
+// gallery grid doesn't have to load the full, camera-resolution original
+// (often several MB) just to show a thumbnail-sized crop -- that was making
+// galleries with PC-uploaded photos take forever to load. Pure-JS (Jimp),
+// no native/image-library build step, matching this project's "no
+// Python/C++ build tools needed" constraint. Returns the preview's own
+// filename on success, or null if the file couldn't be decoded as an image
+// (caller should then just fall back to using the original for both).
+export async function createImagePreview(originalPath, destDir) {
+  try {
+    const image = await Jimp.read(originalPath);
+    if (image.bitmap.width > PREVIEW_MAX_WIDTH) {
+      image.resize({ w: PREVIEW_MAX_WIDTH });
+    }
+    const filename = `${crypto.randomUUID()}.jpg`;
+    await image.write(path.join(destDir, filename));
+    return filename;
+  } catch {
+    return null;
+  }
+}
 
 const INVALID_CHARS = /[<>:"/\\|?*\x00-\x1F]/g;
 

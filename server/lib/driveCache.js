@@ -1,9 +1,12 @@
 // Local disk cache for full-resolution Google Drive images (the "original"
 // size used for lightbox viewing / downloads) — Drive's own API can be slow
 // and is subject to rate limits, so repeat views of the same photo are
-// served from disk instead of re-fetching Drive every time. Thumbnails are
-// intentionally not cached (small, cheap, and Drive serves them from its
-// own CDN already).
+// served from disk instead of re-fetching Drive every time. A genuine
+// thumbnail response is never cached here (small, cheap, and Drive serves
+// it from its own CDN already) — only the rare case where the image proxy
+// (server/routes/drive.js) had to fall back to serving the *full* image as
+// a stand-in thumbnail (Drive hadn't generated a real one yet) shares this
+// same cache, so that fallback isn't repeated on every page load.
 //
 // Bounded by a configurable quota (site_settings.drive_cache_quota_mb),
 // enforced via simple LRU eviction: each cached file's mtime is bumped on

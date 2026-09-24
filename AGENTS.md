@@ -130,6 +130,21 @@ corresponding file(s)/folder (`server/lib/media.js`). In Docker, point
 `MEDIA_HOST_DIR` (docker-compose.yml) at whatever host path/disk should
 hold the originals — kept separate from `data/` since it can grow large.
 
+For a PC-uploaded photo, a resized JPEG preview (max 1600px on the long
+edge) is generated alongside the untouched original on upload
+(`createImagePreview()` in `server/lib/media.js`, using `jimp` — a pure-JS
+image library with no native/`node-gyp` build step, matching this
+project's "no Python/C++ build tools" constraint) and used as
+`gallery_photos.preview_url`; `original_url` keeps pointing at the raw
+upload (used for the lightbox and ZIP/single-photo downloads). Without
+this, the masonry grid was loading full camera-resolution files (easily
+several MB each) just to render thumbnail-sized crops, which is what made
+a gallery full of PC-uploaded photos take forever to load. If the file
+can't be decoded as an image, `preview_url` just falls back to the
+original itself, same as before this existed. Videos are left alone
+(their `preview_url` still points at the raw video file, used as the
+`<video>` poster attribute — no thumbnail generation for those).
+
 Both the gallery photo manager (`AdminPhotos.tsx`) and the portfolio list
 (`AdminPortfolio.tsx`) support selecting several items via checkbox (plus a
 "Alle auswählen" toggle) and removing them all in one request
@@ -205,6 +220,18 @@ fall back to, so the banner keeps showing regardless — `CoverImagePicker`
 calls this out explicitly (an amber note under the checkbox) instead of
 silently looking like the toggle did nothing, since that's exactly what a
 0-photo gallery with the banner disabled looks like from the outside.
+
+The public gallery-overview card (`GalleryCard` in `Portal.tsx`) shows the
+banner's own centered name/venue/year lettering (`CoverBanner`'s default
+`showText`) when it's the fallback being used — not just a blank gradient.
+The card's own bottom-overlay caption (name, date/venue, description,
+"Galerie ansehen" link) still renders underneath regardless of cover type,
+so a banner-covered card does show the name twice (centered on the banner,
+and again in the caption) — an accepted bit of redundancy in exchange for
+the banner actually delivering the "Name/Ort/Jahr" its own checkbox label
+promises, rather than only showing that lettering in the admin dialog's
+own preview (`CoverImagePicker`) and nowhere the visiting public actually
+sees.
 
 ## Google Drive integration (optional)
 The admin area's "Google Drive" tab lets you import photos/videos from Drive
@@ -327,9 +354,15 @@ last-resort third tier: fetch the full original via the same authenticated
 endpoint the full-size/lightbox path already uses (guaranteed to work,
 since it doesn't depend on any thumbnail having been generated) and serve
 that as the "thumbnail" instead of a broken-image icon. Bigger than a real
-thumbnail and gets disk-cached like any other full image, but self-corrects
-back to a proper small thumbnail once Drive finishes generating one and
-that day-long browser cache entry expires.
+thumbnail and gets disk-cached like any other full image (sharing the same
+per-`file_id` cache as the full-size path above, `server/lib/driveCache.js`)
+so that the *next* thumbnail request for this file hits the cache instead
+of repeating this whole slow chain — that repeat-every-page-load behavior
+used to be the main reason a gallery full of just-synced photos took
+forever to load. It still self-corrects to a proper small thumbnail once
+Drive catches up: a cache hit always tries one quick (no-retry-delay)
+request to the real public thumbnail endpoint first, and only falls back
+to serving the cached file if that fails.
 
 ## Watermarking (optional)
 The admin area's "Wasserzeichen" tab configures one watermark globally —
