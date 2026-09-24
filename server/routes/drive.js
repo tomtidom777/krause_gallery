@@ -82,6 +82,29 @@ publicDriveRouter.get('/drive/image', async (req, res) => {
   // Handled first and separately from the full-size path below, which does
   // need a valid access token (it hits the authenticated Drive API).
   if (size === 'thumbnail') {
+    // If an earlier request already had to fall back to the full image
+    // below (because Drive hadn't generated a real thumbnail yet for this
+    // file), it's disk-cached under this same fileId. Try the fast public
+    // thumbnail once *without* the retry delay first, so this self-corrects
+    // the moment Drive's real thumbnail becomes available -- but if that
+    // single quick attempt doesn't succeed, serve the cached fallback
+    // immediately instead of repeating the whole slow retry + authenticated
+    // + full-image chain on every single page load, which is what made a
+    // gallery full of freshly-synced photos take forever to load.
+    let cached = null;
+    try {
+      cached = readCachedIfExists(fileId);
+    } catch {
+      /* fall through to live fetch on any cache-read problem */
+    }
+    if (cached) {
+      const quick = await fetch(`https://drive.google.com/thumbnail?id=${fileId}&sz=w800`).catch(() => null);
+      if (quick?.ok) {
+        return sendImage(res, quick.headers.get('content-type'), Buffer.from(await quick.arrayBuffer()));
+      }
+      return sendImage(res, cached.contentType, cached.buffer);
+    }
+
     const direct = await fetchPublicThumbnail(fileId);
     if (direct) {
       return sendImage(res, direct.headers.get('content-type'), Buffer.from(await direct.arrayBuffer()));
@@ -97,9 +120,12 @@ publicDriveRouter.get('/drive/image', async (req, res) => {
       // generated one) -- fetch the full original via the same endpoint
       // that already works for lightbox viewing and serve that instead of
       // a broken image. Bigger than an actual thumbnail would be, but a
-      // real (if oversized) photo beats a broken-image icon; browsers
-      // cache it for a day, so this self-corrects to a proper small
-      // thumbnail once Drive catches up and this cache entry expires.
+      // real (if oversized) photo beats a broken-image icon. Cached under
+      // the same fileId as the full-size cache, so the *next* request for
+      // this file's thumbnail hits the fast path above instead of repeating
+      // this whole chain -- it self-corrects to a proper small thumbnail
+      // once Drive catches up, since that fast path always tries the real
+      // thumbnail again first.
       const fullRes = await fetchFullImage(fileId, accessToken);
       if (fullRes.ok) {
         const buf = Buffer.from(await fullRes.arrayBuffer());
