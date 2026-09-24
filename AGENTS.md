@@ -364,6 +364,26 @@ Drive catches up: a cache hit always tries one quick (no-retry-delay)
 request to the real public thumbnail endpoint first, and only falls back
 to serving the cached file if that fails.
 
+## Downloads
+"Alle herunterladen"/"Auswahl herunterladen" in a gallery (`GalleryView.tsx`),
+the single-photo download button in its lightbox, and "Alle herunterladen"
+in the favorites view (`FavoritesView.tsx`) all trigger a separate browser
+download per file (`downloadFilesIndividually()` in `src/lib/downloads.ts`)
+rather than bundling them into a ZIP. Each file's own URL is downloaded
+directly (an `<a download>` click per file, filenames sanitized and
+de-duplicated), with a short delay between clicks — firing many downloads
+in the same tick makes most browsers treat it as popup spam and silently
+block everything after the first one or two.
+
+This replaced an earlier ZIP approach (`jszip`, fetching every photo as a
+blob and zipping client-side) that could fail silently for photos whose
+`original_url` didn't happen to match the site's current origin — a
+cross-origin `fetch()` for the blob step hits CORS, while a plain
+`<a href>` navigation (what's used now, and what the single-photo download
+button already did) doesn't need same-origin access at all, so it keeps
+working regardless of the URL's origin. It also dropped the `jszip`
+dependency entirely (a meaningful chunk of the frontend bundle).
+
 ## Watermarking (optional)
 The admin area's "Wasserzeichen" tab configures one watermark globally —
 either an uploaded image (ideally a transparent PNG logo/signature) or a
@@ -401,8 +421,9 @@ item at once (`PUT .../watermark-all` endpoints in
 - Because the overlay doesn't touch the file, the un-marked original is
   still reachable at its real URL — so wherever a photo is watermarked,
   downloading is also blocked *for that photo*: it's excluded from the
-  ZIP/"Alle herunterladen" download (with a note saying how many were
-  skipped), its single-photo lightbox download button is hidden
+  "Alle herunterladen"/"Auswahl herunterladen" bulk download (with a note
+  saying how many were skipped), its single-photo lightbox download button
+  is hidden
   (`GalleryView.tsx`), a favorited watermarked photo is skipped in the
   favorites bulk download (`FavoritesView.tsx`, `favorites.ts`'s
   `watermarked` flag), and right-click/drag-out is disabled on the

@@ -4,7 +4,7 @@ import { activityApi, galleriesApi, siteSettingsApi } from '@/lib/api';
 import type { Gallery, GalleryPhoto, SiteSettings } from '@/lib/api';
 import { formatDate } from '@/lib/format';
 import { toggleFavorite, isFavorite, type FavoriteEntry } from '@/lib/favorites';
-import { downloadPhotosAsZip } from '@/lib/zipDownload';
+import { downloadFilesIndividually } from '@/lib/downloads';
 import { WatermarkOverlay } from '@/components/WatermarkOverlay';
 import { isWatermarkConfigured } from '@/lib/watermark';
 
@@ -18,9 +18,9 @@ export function GalleryView({ gallery, onBack }: { gallery: Gallery; onBack: () 
   const [loadingPhotos, setLoadingPhotos] = useState(true);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [zipping, setZipping] = useState<'all' | 'selection' | null>(null);
-  const [zipProgress, setZipProgress] = useState({ done: 0, total: 0 });
-  const [zipNote, setZipNote] = useState('');
+  const [downloading, setDownloading] = useState<'all' | 'selection' | null>(null);
+  const [downloadProgress, setDownloadProgress] = useState({ done: 0, total: 0 });
+  const [downloadNote, setDownloadNote] = useState('');
   const [siteSettings, setSiteSettings] = useState<SiteSettings | null>(null);
 
   useEffect(() => {
@@ -65,34 +65,33 @@ export function GalleryView({ gallery, onBack }: { gallery: Gallery; onBack: () 
       .finally(() => setLoadingPhotos(false));
   }, [gallery.id, isProtected]);
 
-  const runZipDownload = async (which: 'all' | 'selection', items: GalleryPhoto[], watermarkExcluded = 0) => {
-    if (items.length === 0 || zipping) return;
-    setZipping(which);
-    setZipNote('');
-    setZipProgress({ done: 0, total: items.length });
+  const runBulkDownload = async (which: 'all' | 'selection', items: GalleryPhoto[], watermarkExcluded = 0) => {
+    if (items.length === 0 || downloading) return;
+    setDownloading(which);
+    setDownloadNote('');
+    setDownloadProgress({ done: 0, total: items.length });
     try {
-      const { skipped } = await downloadPhotosAsZip(items, gallery.name || 'galerie', (done, total) =>
-        setZipProgress({ done, total })
+      await downloadFilesIndividually(
+        items.map((photo) => ({
+          title: photo.title,
+          url: photo.media_type === 'video' && photo.video_url ? photo.video_url : photo.original_url,
+        })),
+        (done, total) => setDownloadProgress({ done, total }),
       );
-      const notes: string[] = [];
       if (watermarkExcluded > 0) {
-        notes.push(`${watermarkExcluded} wasserzeichengeschützte Datei(en) wurden nicht mit heruntergeladen.`);
+        setDownloadNote(`${watermarkExcluded} wasserzeichengeschützte Datei(en) wurden nicht mit heruntergeladen.`);
       }
-      if (skipped > 0) {
-        notes.push(`${skipped} Datei(en) konnten nicht heruntergeladen werden und wurden ausgelassen.`);
-      }
-      if (notes.length > 0) setZipNote(notes.join(' '));
       activityApi
         .logDownload({
           gallery_id: gallery.id,
           gallery_name: gallery.name,
-          detail: `ZIP – ${items.length} Datei(en)`,
+          detail: `${items.length} Datei(en) einzeln`,
         })
         .catch(() => {});
     } catch {
-      setZipNote('ZIP-Download ist fehlgeschlagen.');
+      setDownloadNote('Download ist fehlgeschlagen.');
     }
-    setZipping(null);
+    setDownloading(null);
   };
 
   if (isProtected && !unlocked) {
@@ -188,12 +187,12 @@ export function GalleryView({ gallery, onBack }: { gallery: Gallery; onBack: () 
                     onClick={() => {
                       const chosen = photos.filter((p) => selected.has(p.id));
                       const downloadable = chosen.filter((p) => !isPhotoWatermarked(p));
-                      runZipDownload('selection', downloadable, chosen.length - downloadable.length);
+                      runBulkDownload('selection', downloadable, chosen.length - downloadable.length);
                     }}
-                    disabled={zipping !== null}
+                    disabled={downloading !== null}
                     className="flex items-center gap-2 text-stone-200 hover:text-white transition-colors disabled:opacity-50"
                   >
-                    {zipping === 'selection' ? (
+                    {downloading === 'selection' ? (
                       <Loader2 className="w-4 h-4 animate-spin" />
                     ) : (
                       <Download className="w-4 h-4" />
@@ -202,11 +201,11 @@ export function GalleryView({ gallery, onBack }: { gallery: Gallery; onBack: () 
                   </button>
                 )}
                 <button
-                  onClick={() => runZipDownload('all', downloadablePhotos, photos.length - downloadablePhotos.length)}
-                  disabled={zipping !== null}
+                  onClick={() => runBulkDownload('all', downloadablePhotos, photos.length - downloadablePhotos.length)}
+                  disabled={downloading !== null}
                   className="flex items-center gap-2 text-stone-200 hover:text-white transition-colors disabled:opacity-50"
                 >
-                  {zipping === 'all' ? (
+                  {downloading === 'all' ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
                   ) : (
                     <Download className="w-4 h-4" />
@@ -216,12 +215,12 @@ export function GalleryView({ gallery, onBack }: { gallery: Gallery; onBack: () 
               </div>
             )}
           </div>
-          {zipping && (
+          {downloading && (
             <p className="text-xs text-stone-500 mb-4">
-              Lädt {zipProgress.done}/{zipProgress.total} …
+              Download {downloadProgress.done}/{downloadProgress.total} …
             </p>
           )}
-          {zipNote && <p className="text-xs text-amber-400 mb-4">{zipNote}</p>}
+          {downloadNote && <p className="text-xs text-amber-400 mb-4">{downloadNote}</p>}
 
           <div className="columns-1 md:columns-2 lg:columns-3 gap-4 space-y-4">
             {photos.map((photo, idx) => {
