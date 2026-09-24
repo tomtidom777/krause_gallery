@@ -145,6 +145,28 @@ original itself, same as before this existed. Videos are left alone
 (their `preview_url` still points at the raw video file, used as the
 `<video>` poster attribute — no thumbnail generation for those).
 
+Preview generation for a *batch* upload (`POST
+/admin/galleries/:id/media-upload`, `AdminPhotos.tsx`'s "Dateien
+hochladen") happens in the background, after the request already
+responded — not per-file inline before responding. Every uploaded photo
+row is inserted immediately with its own original as an interim
+`preview_url` (the exact same fallback already used for an undecodable
+file), the response goes out right away, and
+`generatePreviewsInBackground()` (`server/lib/media.js`, bounded to 2
+files at a time) then resizes each one and `UPDATE`s its `preview_url`
+once ready — self-correcting from the grid's point of view, same pattern
+as the Drive thumbnail fallback below. This matters because decoding a
+full camera-resolution JPEG with `jimp` (pure-JS, no native codec) takes
+several real seconds per photo; doing that inline for a whole folder's
+worth of photos in one request used to make the response itself slow
+enough to trip a reverse proxy's own gateway timeout (a 504 in the admin
+UI) well before the actual upload transfer was ever the bottleneck — a
+30-photo/50 MB batch that used to take 4+ minutes to respond now responds
+in under a second, with the resized previews trickling in over the
+following ~30s. The batch endpoint's own file-count cap
+(`mediaUpload.array('files', ...)`) is 300, not 50, so a full event
+shoot's worth of photos fits in one upload.
+
 Both the gallery photo manager (`AdminPhotos.tsx`) and the portfolio list
 (`AdminPortfolio.tsx`) support selecting several items via checkbox (plus a
 "Alle auswählen" toggle) and removing them all in one request
