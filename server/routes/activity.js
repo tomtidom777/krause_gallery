@@ -16,12 +16,12 @@ export const publicActivityRouter = express.Router();
 // visitor did it.
 publicActivityRouter.post('/activity/downloads', (req, res) => {
   if (isAdminRequest(req)) return res.status(201).json({ ok: true });
-  const { gallery_id = null, gallery_name = '', detail = '' } = req.body ?? {};
+  const { gallery_id = null, gallery_name = '', detail = '', visitor_name = '' } = req.body ?? {};
   if (gallery_id) {
     const gallery = db.prepare('SELECT id FROM galleries WHERE id = ? AND published = 1').get(gallery_id);
     if (!gallery) return res.status(404).json({ error: 'not_found' });
   }
-  logActivity('download', { galleryId: gallery_id || null, galleryName: gallery_name, detail });
+  logActivity('download', { galleryId: gallery_id || null, galleryName: gallery_name, detail, visitorName: visitor_name });
   res.status(201).json({ ok: true });
 });
 

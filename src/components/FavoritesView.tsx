@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { X, Download, Trash2, Heart, Lock } from 'lucide-react';
 import { loadFavorites, saveFavorites, type FavoriteEntry } from '@/lib/favorites';
-import { activityApi } from '@/lib/api';
+import { activityApi, authApi } from '@/lib/api';
 import { downloadFilesAsZip } from '@/lib/downloads';
+import { useDownloadNamePrompt } from '@/components/DownloadNamePrompt';
 
 export function FavoritesView({ onClose }: { onClose: () => void }) {
   const [favorites, setFavorites] = useState<FavoriteEntry[]>(loadFavorites());
@@ -12,7 +13,13 @@ export function FavoritesView({ onClose }: { onClose: () => void }) {
     total: number;
     stage: 'fetching' | 'zipping';
   }>({ done: 0, total: 0, stage: 'fetching' });
+  const [isAdmin, setIsAdmin] = useState(false);
+  const { requestName, prompt: namePrompt } = useDownloadNamePrompt();
   const watermarkedCount = favorites.filter((f) => f.watermarked).length;
+
+  useEffect(() => {
+    authApi.session().then((s) => setIsAdmin(s.authenticated)).catch(() => setIsAdmin(false));
+  }, []);
 
   const remove = (photoId: string) => {
     const next = favorites.filter((f) => f.photoId !== photoId);
@@ -23,6 +30,7 @@ export function FavoritesView({ onClose }: { onClose: () => void }) {
   const downloadAll = async () => {
     const downloadable = favorites.filter((f) => !f.watermarked);
     if (downloadable.length === 0 || downloading) return;
+    const visitorName = isAdmin ? null : await requestName();
     setDownloading(true);
     setDownloadProgress({ done: 0, total: downloadable.length, stage: 'fetching' });
     await downloadFilesAsZip(
@@ -32,7 +40,11 @@ export function FavoritesView({ onClose }: { onClose: () => void }) {
     );
     setDownloading(false);
     activityApi
-      .logDownload({ gallery_name: 'Favoriten', detail: `ZIP – ${downloadable.length} Datei(en)` })
+      .logDownload({
+        gallery_name: 'Favoriten',
+        detail: `ZIP – ${downloadable.length} Datei(en)`,
+        visitor_name: visitorName,
+      })
       .catch(() => {});
   };
 
@@ -130,6 +142,7 @@ export function FavoritesView({ onClose }: { onClose: () => void }) {
           )}
         </div>
       </div>
+      {namePrompt}
     </div>
   );
 }

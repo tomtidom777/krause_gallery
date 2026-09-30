@@ -545,15 +545,33 @@ bulk download — all client-side actions, since there's no server-side
 download endpoint to hook into otherwise) and when someone unlocked a
 password-protected gallery with the *correct* password (a wrong attempt is
 never logged). Backed by `activity_log` (`server/lib/activity.js`'s
-`logActivity()`, `server/routes/activity.js`) — deliberately stores no
-visitor-identifying data at all: no IP address, no user agent, no cookies
-or session id, just the event type, which gallery, a short detail string
-(e.g. a filename or "ZIP – 12 Datei(en)"), and a timestamp. Because no
-personal data is captured, this doesn't need a Datenschutzerklärung
-disclosure. `logActivity()` trims the table to the most recent 500 rows on
-every insert, so it's bounded without needing a retention job; the admin
-can also clear it entirely with the tab's "Leeren" button
+`logActivity()`, `server/routes/activity.js`) — otherwise stores no
+visitor-identifying data: no IP address, no user agent, no cookies or
+session id, just the event type, which gallery, a short detail string
+(e.g. a filename or "ZIP – 12 Datei(en)"), and a timestamp.
+`logActivity()` trims the table to the most recent 500 rows on every
+insert, so it's bounded without needing a retention job; the admin can
+also clear it entirely with the tab's "Leeren" button
 (`DELETE /admin/activity`).
+
+Every download trigger (the gallery's bulk/selection ZIP, the lightbox's
+single-photo download, the favorites bulk download) first shows a small
+optional prompt ("Wie heißt du?", `useDownloadNamePrompt()` in
+`DownloadNamePrompt.tsx`) asking the downloader to type their name before
+the download starts — or skip it entirely via an explicit "Ohne Namen
+fortfahren" link/clicking outside, in which case nothing is asked for or
+sent. A name that *is* given is stored as `activity_log.visitor_name`
+(trimmed, control characters stripped, capped at 80 chars server-side in
+`logActivity()`) and shown in the feed ("... heruntergeladen von Max").
+This is the one piece of genuinely personal data this feature can capture,
+so it's called out explicitly in the Datenschutzerklärung (§6) as
+consent-based (Art. 6 Abs. 1 lit. a DSGVO) and always optional, on top of
+the rest of the log's legitimate-interest basis. The prompt is never shown
+to the admin themselves (`isAdmin`, checked client-side via
+`authApi.session()` in `GalleryView.tsx`/`FavoritesView.tsx` before
+calling `requestName()`) — redundant with the server already refusing to
+log admin actions at all (below), but avoids pointlessly asking the site
+owner for their own name.
 
 The download-side logging is inherently "trust the client" (any visitor's
 browser could POST a fake entry to `/api/activity/downloads`) since the
