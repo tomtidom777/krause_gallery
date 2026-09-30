@@ -567,6 +567,15 @@ fully server-authoritative instead: it's logged directly inside the
 existing `POST /galleries/:id/unlock` route, only in the branch where
 `bcrypt.compareSync` actually succeeds.
 
+Neither side logs while the request carries a valid admin session cookie
+(`isAdminRequest(req)` in `server/auth.js`, checked in both
+`POST /activity/downloads` and the unlock route) — the feed is meant to
+show what *other* people are doing, so the admin browsing the public site
+or a password-protected gallery in the same browser they're logged into
+the admin panel with (that cookie is sent on every same-origin request,
+public pages included) doesn't show up as if a visitor did it. A genuine
+visitor, with no admin cookie at all, is logged normally either way.
+
 ## Notes
 - The app uses hash-based routing (`#admin`, `#portfolio`, `#galleries`, `#about`).
 - Backend routes live in `server/routes/`; the frontend talks to them through

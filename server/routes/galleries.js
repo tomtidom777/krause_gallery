@@ -5,7 +5,7 @@ import path from 'node:path';
 import multer from 'multer';
 import { db } from '../db.js';
 import { env } from '../env.js';
-import { requireAdmin } from '../auth.js';
+import { requireAdmin, isAdminRequest } from '../auth.js';
 import { mapGallery, mapPhoto, mapGalleryDriveFolder } from '../lib/serialize.js';
 import {
   ensureGalleryMediaFolder,
@@ -93,7 +93,12 @@ publicGalleriesRouter.post('/galleries/:id/unlock', (req, res) => {
   if (!password || !bcrypt.compareSync(password, secret.password_hash)) {
     return res.status(401).json({ error: 'invalid_password' });
   }
-  logActivity('gallery_unlock', { galleryId: gallery.id, galleryName: gallery.name });
+  // Not logged while browsing with the admin's own session cookie -- the
+  // activity feed is meant to show what *other* people are doing, not the
+  // admin unlocking/testing their own password-protected gallery.
+  if (!isAdminRequest(req)) {
+    logActivity('gallery_unlock', { galleryId: gallery.id, galleryName: gallery.name });
+  }
   res.json({ photos: listPhotos(gallery.id) });
 });
 
