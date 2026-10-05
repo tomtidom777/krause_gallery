@@ -61,7 +61,6 @@ ensureColumn('gallery_photos', 'drive_folder_ref_id', 'TEXT');
 ensureColumn('gallery_secrets', 'password_plain', 'TEXT');
 ensureColumn('galleries', 'auto_cover_banner', 'INTEGER NOT NULL DEFAULT 1');
 ensureColumn('site_settings', 'logo_url', "TEXT NOT NULL DEFAULT ''");
-ensureColumn('activity_log', 'visitor_name', "TEXT NOT NULL DEFAULT ''");
 
 // One-time migration: the old model was one drive_folder_id column per
 // gallery; it's now a full gallery_drive_folders table (a gallery can
@@ -182,7 +181,7 @@ Zur Verwaltung von Foto- und Videomaterial nutzt der Betreiber im internen Admin
 
 6. Aktivitätsprotokoll bei Galerien
 
-Für den internen Gebrauch protokolliert der Betreiber im Administrationsbereich, wann ein Foto oder eine ZIP-Datei aus einer Galerie heruntergeladen wurde und wann eine passwortgeschützte Galerie mit dem richtigen Passwort entsperrt wurde. Gespeichert werden dabei der Galerie- und Dateiname sowie der Zeitpunkt — keine IP-Adresse, kein Cookie und kein Browser- oder Gerätekennzeichen. Beim Herunterladen wird zusätzlich freiwillig und optional nach einem Namen gefragt; dieser dient ausschließlich dazu, dass der Betreiber erkennen kann, wer eine Datei heruntergeladen hat, und kann jederzeit ohne Angabe übersprungen werden ("Ohne Namen fortfahren"). Rechtsgrundlage für das Protokoll insgesamt ist das berechtigte Interesse des Betreibers, den Zugriff auf privat geteilte Galerien nachvollziehen zu können (Art. 6 Abs. 1 lit. f DSGVO); soweit ein Name freiwillig angegeben wird, ist Rechtsgrundlage die Einwilligung der betroffenen Person (Art. 6 Abs. 1 lit. a DSGVO) — diese Einwilligung kann durch Löschung des jeweiligen Protokolleintrags (oder Leeren des gesamten Verlaufs) durch den Betreiber jederzeit rückwirkend entfernt werden. Bei einer Galerie, die gezielt nur an eine bestimmte Person weitergegeben wurde, kann der Betreiber auch ohne Namensangabe allein durch dieses eigene Wissen (wem der Link bzw. das Passwort mitgeteilt wurde) auf die Identität der zugreifenden Person schließen. Aktionen, die der Betreiber selbst im eigenen, angemeldeten Administrationsbereich auslöst (z.B. ein eigener Testdownload), werden nicht protokolliert. Es werden die letzten 500 Einträge aufbewahrt; ältere werden automatisch gelöscht.
+Für den internen Gebrauch protokolliert der Betreiber im Administrationsbereich, wann ein Foto oder eine ZIP-Datei aus einer Galerie heruntergeladen wurde und wann eine passwortgeschützte Galerie mit dem richtigen Passwort entsperrt wurde. Gespeichert werden dabei ausschließlich der Galerie- und Dateiname sowie der Zeitpunkt — keine IP-Adresse, kein Cookie, kein Browser- oder Gerätekennzeichen und keine sonstigen Daten, die Sie unmittelbar als Person identifizieren. Rechtsgrundlage ist das berechtigte Interesse des Betreibers, den Zugriff auf privat geteilte Galerien nachvollziehen zu können (Art. 6 Abs. 1 lit. f DSGVO). Bei einer Galerie, die gezielt nur an eine bestimmte Person weitergegeben wurde, kann der Betreiber allein durch dieses eigene Wissen (wem der Link bzw. das Passwort mitgeteilt wurde) auf die Identität der zugreifenden Person schließen — die Protokolldaten selbst enthalten eine solche Zuordnung jedoch nicht. Es werden die letzten 500 Einträge aufbewahrt; ältere werden automatisch gelöscht.
 
 7. Kontaktaufnahme per E-Mail, WhatsApp und Instagram
 

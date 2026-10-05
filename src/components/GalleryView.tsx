@@ -1,13 +1,12 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeft, Lock, X, ChevronLeft, ChevronRight, Heart, Download, Check, Video, Loader2 } from 'lucide-react';
-import { activityApi, authApi, galleriesApi, siteSettingsApi } from '@/lib/api';
+import { activityApi, galleriesApi, siteSettingsApi } from '@/lib/api';
 import type { Gallery, GalleryPhoto, SiteSettings } from '@/lib/api';
 import { formatDate } from '@/lib/format';
 import { toggleFavorite, isFavorite, type FavoriteEntry } from '@/lib/favorites';
 import { downloadFilesAsZip } from '@/lib/downloads';
 import { WatermarkOverlay } from '@/components/WatermarkOverlay';
 import { isWatermarkConfigured } from '@/lib/watermark';
-import { useDownloadNamePrompt } from '@/components/DownloadNamePrompt';
 
 export function GalleryView({ gallery, onBack }: { gallery: Gallery; onBack: () => void }) {
   const isProtected = gallery.protected;
@@ -27,12 +26,6 @@ export function GalleryView({ gallery, onBack }: { gallery: Gallery; onBack: () 
   }>({ done: 0, total: 0, stage: 'fetching' });
   const [downloadNote, setDownloadNote] = useState('');
   const [siteSettings, setSiteSettings] = useState<SiteSettings | null>(null);
-  const [isAdmin, setIsAdmin] = useState(false);
-  const { requestName, prompt: namePrompt } = useDownloadNamePrompt();
-
-  useEffect(() => {
-    authApi.session().then((s) => setIsAdmin(s.authenticated)).catch(() => setIsAdmin(false));
-  }, []);
 
   useEffect(() => {
     siteSettingsApi.get().then(setSiteSettings).catch(() => setSiteSettings(null));
@@ -78,7 +71,6 @@ export function GalleryView({ gallery, onBack }: { gallery: Gallery; onBack: () 
 
   const runBulkDownload = async (which: 'all' | 'selection', items: GalleryPhoto[], watermarkExcluded = 0) => {
     if (items.length === 0 || downloading) return;
-    const visitorName = isAdmin ? null : await requestName();
     setDownloading(which);
     setDownloadNote('');
     setDownloadProgress({ done: 0, total: items.length, stage: 'fetching' });
@@ -104,7 +96,6 @@ export function GalleryView({ gallery, onBack }: { gallery: Gallery; onBack: () 
           gallery_id: gallery.id,
           gallery_name: gallery.name,
           detail: `ZIP – ${items.length} Datei(en)`,
-          visitor_name: visitorName,
         })
         .catch(() => {});
     } catch {
@@ -347,14 +338,11 @@ export function GalleryView({ gallery, onBack }: { gallery: Gallery; onBack: () 
           galleryId={gallery.id}
           watermarkReady={watermarkReady}
           siteSettings={siteSettings}
-          isAdmin={isAdmin}
-          requestName={requestName}
           onClose={() => setLightboxIndex(null)}
           onPrev={() => setLightboxIndex((i) => (i! > 0 ? i! - 1 : photos.length - 1))}
           onNext={() => setLightboxIndex((i) => (i! < photos.length - 1 ? i! + 1 : 0))}
         />
       )}
-      {namePrompt}
     </section>
   );
 }
@@ -366,8 +354,6 @@ function Lightbox({
   galleryId,
   watermarkReady,
   siteSettings,
-  isAdmin,
-  requestName,
   onClose,
   onPrev,
   onNext,
@@ -378,8 +364,6 @@ function Lightbox({
   galleryId: string;
   watermarkReady: boolean;
   siteSettings: SiteSettings | null;
-  isAdmin: boolean;
-  requestName: () => Promise<string | null>;
   onClose: () => void;
   onPrev: () => void;
   onNext: () => void;
@@ -416,8 +400,7 @@ function Lightbox({
     setFav(isFavorite(photo.id));
   };
 
-  const handleDownload = async () => {
-    const visitorName = isAdmin ? null : await requestName();
+  const handleDownload = () => {
     const a = document.createElement('a');
     a.href = photo.original_url;
     a.download = photo.title || 'foto';
@@ -425,12 +408,7 @@ function Lightbox({
     a.rel = 'noopener';
     a.click();
     activityApi
-      .logDownload({
-        gallery_id: galleryId,
-        gallery_name: galleryName,
-        detail: photo.title || 'Foto',
-        visitor_name: visitorName,
-      })
+      .logDownload({ gallery_id: galleryId, gallery_name: galleryName, detail: photo.title || 'Foto' })
       .catch(() => {});
   };
 

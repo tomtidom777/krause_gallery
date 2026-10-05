@@ -164,7 +164,6 @@ export type ActivityEvent = {
   gallery_id: string | null;
   gallery_name: string;
   detail: string;
-  visitor_name: string | null;
   created_at: string;
 };
 
@@ -306,21 +305,15 @@ export const uploadsApi = {
 
 // ---------------------------------------------------------------------------
 // Activity feed (admin-only "Aktivität" tab) — logs no visitor-identifying
-// data (no IP, no user agent), just which file/gallery and when, plus an
-// optional self-reported name (visitor_name) the downloader can type in or
-// skip entirely.
+// data (no IP, no user agent), just which file/gallery and when.
 // ---------------------------------------------------------------------------
 
 export const activityApi = {
   // Fire-and-forget: called right when a visitor clicks an actual download
   // button (not on every image request). Failures are silently ignored by
   // callers so a logging hiccup never blocks the download itself.
-  logDownload: (payload: {
-    gallery_id?: string | null;
-    gallery_name: string;
-    detail: string;
-    visitor_name?: string | null;
-  }) => post<{ ok: true }>('/activity/downloads', payload),
+  logDownload: (payload: { gallery_id?: string | null; gallery_name: string; detail: string }) =>
+    post<{ ok: true }>('/activity/downloads', payload),
 };
 
 export const adminActivityApi = {

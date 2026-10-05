@@ -128,7 +128,6 @@ export function mapActivity(row) {
     gallery_id: row.gallery_id,
     gallery_name: row.gallery_name,
     detail: row.detail,
-    visitor_name: row.visitor_name || null,
     created_at: row.created_at,
   };
 }

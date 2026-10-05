@@ -65,9 +65,8 @@ export function AdminActivity() {
       <p className="text-sm text-stone-500 mb-6 leading-relaxed">
         Zeigt, welche Dateien zuletzt heruntergeladen wurden und wann sich jemand mit einem Passwort in
         eine geschützte Galerie eingeloggt hat — ohne Besucherdaten: keine IP-Adressen, keine Cookies,
-        keine sonstigen personenbezogenen Angaben, nur was passiert ist und wann. Beim Herunterladen kann
-        die Person freiwillig ihren Namen angeben (oder das überspringen) — falls angegeben, wird er hier
-        angezeigt. Die letzten 500 Ereignisse werden aufbewahrt.
+        keine sonstigen personenbezogenen Angaben, nur was passiert ist und wann. Die letzten 500
+        Ereignisse werden aufbewahrt.
       </p>
 
       {error && <p className="text-sm text-red-400 mb-4">{error}</p>}
@@ -112,12 +111,6 @@ export function AdminActivity() {
                     <>
                       <span className="font-medium">{event.detail || 'Datei'}</span>
                       {event.gallery_name && <> aus „{event.gallery_name}"</>} heruntergeladen
-                      {event.visitor_name && (
-                        <>
-                          {' '}
-                          von <span className="font-medium">{event.visitor_name}</span>
-                        </>
-                      )}
                     </>
                   )}
                 </p>
