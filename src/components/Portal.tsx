@@ -303,6 +303,7 @@ function HomeSection({ settings, navigate }: { settings: SiteSettings | null; na
   const s = settings;
   const [portfolioCount, setPortfolioCount] = useState<number | null>(null);
   const [portfolioThumb, setPortfolioThumb] = useState<string | null>(null);
+  const [galleryCount, setGalleryCount] = useState<number | null>(null);
 
   useEffect(() => {
     portfolioApi
@@ -315,6 +316,10 @@ function HomeSection({ settings, navigate }: { settings: SiteSettings | null; na
         setPortfolioCount(0);
         setPortfolioThumb(null);
       });
+    galleriesApi
+      .list()
+      .then((galleries) => setGalleryCount(galleries.length))
+      .catch(() => setGalleryCount(0));
   }, []);
 
   const instagramHandle = s?.about_instagram
@@ -368,7 +373,7 @@ function HomeSection({ settings, navigate }: { settings: SiteSettings | null; na
 
       <button
         onClick={() => navigate('portfolio')}
-        className="w-full flex items-center gap-4 bg-white/[0.03] border border-white/10 rounded-xl p-4 hover:border-white/20 transition-all text-left mb-10"
+        className="w-full flex items-center gap-4 bg-white/[0.03] border border-white/10 rounded-xl p-4 hover:border-white/20 transition-all text-left mb-3"
       >
         <span className="text-xs text-stone-500 font-mono">01</span>
         <div className="flex-1">
@@ -378,6 +383,20 @@ function HomeSection({ settings, navigate }: { settings: SiteSettings | null; na
         {portfolioThumb && (
           <img src={portfolioThumb} alt="" className="w-12 h-12 rounded-lg object-cover flex-shrink-0" />
         )}
+      </button>
+
+      <button
+        onClick={() => navigate('galleries')}
+        className="w-full flex items-center gap-4 bg-white/[0.03] border border-white/10 rounded-xl p-4 hover:border-white/20 transition-all text-left mb-10"
+      >
+        <span className="text-xs text-stone-500 font-mono">02</span>
+        <div className="flex-1">
+          <p className="text-stone-100 text-sm font-medium">Galerien</p>
+          <p className="text-stone-500 text-xs">{galleryCount ?? '…'} Galerien</p>
+        </div>
+        <div className="w-12 h-12 rounded-lg bg-white/5 flex items-center justify-center flex-shrink-0">
+          <span className="text-stone-300 text-lg font-light tracking-wide">G</span>
+        </div>
       </button>
 
       {s?.about_instagram && (

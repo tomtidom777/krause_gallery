@@ -489,8 +489,13 @@ name) and `home_location`, then a single "Kontakt" link card (only
 rendered if at least one of email/phone/WhatsApp is configured) that
 navigates to the Kontakt page rather than showing the contact details
 inline, a free-text tagline (`home_tagline`, one line per newline), a link
-card into the Portfolio (live item count + first image as thumbnail), and
-an Instagram "Follow" card. No map. All of it is editable in Admin →
+card into the Portfolio (live item count + first image as thumbnail), a
+link card into the Galerien overview right below it (live published-
+gallery count, matching the same `published = 1 AND unlisted = 0` count
+the `#galleries` page itself shows — deliberately a plain "G" badge
+instead of a photo, since no single gallery cover should stand in for
+the whole list), and an Instagram "Follow" card. No map. All of it is
+editable in Admin →
 Startseite → "Homepage"/"Kontakt-Seite" — Instagram/email/phone/WhatsApp
 come from the same `about_*` fields used by the Kontakt page, so they only
 need to be set once. The Kontakt page itself (`AboutSection`) still shows
