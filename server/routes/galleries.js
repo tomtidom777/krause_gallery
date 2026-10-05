@@ -5,7 +5,7 @@ import path from 'node:path';
 import multer from 'multer';
 import { db } from '../db.js';
 import { env } from '../env.js';
-import { requireAdmin } from '../auth.js';
+import { requireAdmin, isAdminRequest, timingSafeEqual } from '../auth.js';
 import { mapGallery, mapPhoto, mapGalleryDriveFolder } from '../lib/serialize.js';
 import {
   ensureGalleryMediaFolder,
@@ -90,10 +90,24 @@ publicGalleriesRouter.post('/galleries/:id/unlock', (req, res) => {
     return res.json({ photos: listPhotos(gallery.id) });
   }
   const password = String(req.body?.password ?? '');
-  if (!password || !bcrypt.compareSync(password, secret.password_hash)) {
+  // The site's own admin password also works as a master key here, on top
+  // of the gallery's own share password -- lets the admin preview/open any
+  // protected gallery (e.g. from a phone, not logged into the full admin
+  // panel) without having to know or look up that gallery's specific
+  // password. Both checks run unconditionally rather than short-circuiting,
+  // so a wrong guess takes the same time either way.
+  const matchesGalleryPassword = password !== '' && bcrypt.compareSync(password, secret.password_hash);
+  const matchesAdminPassword = password !== '' && timingSafeEqual(password, env.adminPassword);
+  if (!matchesGalleryPassword && !matchesAdminPassword) {
     return res.status(401).json({ error: 'invalid_password' });
   }
-  logActivity('gallery_unlock', { galleryId: gallery.id, galleryName: gallery.name });
+  // Not logged while browsing with the admin's own session cookie, or when
+  // unlocked via the admin master password above -- the activity feed is
+  // meant to show what *other* people are doing, not the admin
+  // unlocking/testing their own password-protected gallery.
+  if (!isAdminRequest(req) && !matchesAdminPassword) {
+    logActivity('gallery_unlock', { galleryId: gallery.id, galleryName: gallery.name });
+  }
   res.json({ photos: listPhotos(gallery.id) });
 });
 

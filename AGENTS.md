@@ -205,6 +205,17 @@ selected by the admin list query (`ADMIN_GALLERY_SELECT` in
 has no stored plaintext — the admin UI says so and the password must be
 re-set once (Bearbeiten → Passwortschutz) to make it visible.
 
+The site's own `ADMIN_PASSWORD` also works as a master key on any gallery's
+password-unlock screen, on top of that gallery's own share password
+(`POST /galleries/:id/unlock` in `server/routes/galleries.js`, both checked
+unconditionally so a wrong guess takes the same time either way via
+`timingSafeEqual`, `server/auth.js`). Lets the admin open/preview any
+protected gallery — e.g. from a phone, without being logged into the full
+admin panel — without having to know or look up that specific gallery's
+password. Unlocking this way is never logged to the activity feed either
+(same as being logged in via the admin session cookie), since it's
+definitionally the site owner.
+
 The password and share-link reveal panels below a `GalleryRow` (and the
 row's own action buttons) live in a `flex` container, not a CSS grid —
 `md:col-span-2` on those panels was a no-op there and made them render as
@@ -566,6 +577,15 @@ logging, to keep out obviously garbage entries. The gallery-unlock side is
 fully server-authoritative instead: it's logged directly inside the
 existing `POST /galleries/:id/unlock` route, only in the branch where
 `bcrypt.compareSync` actually succeeds.
+
+Neither side logs while the request carries a valid admin session cookie
+(`isAdminRequest(req)` in `server/auth.js`, checked in both
+`POST /activity/downloads` and the unlock route) — the feed is meant to
+show what *other* people are doing, so the admin browsing the public site
+or a password-protected gallery in the same browser they're logged into
+the admin panel with (that cookie is sent on every same-origin request,
+public pages included) doesn't show up as if a visitor did it. A genuine
+visitor, with no admin cookie at all, is logged normally either way.
 
 ## Notes
 - The app uses hash-based routing (`#admin`, `#portfolio`, `#galleries`, `#about`).
