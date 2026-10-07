@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, Lock, X, ChevronLeft, ChevronRight, Heart, Download, Check, Video, Loader2 } from 'lucide-react';
+import { ArrowLeft, Lock, X, ChevronLeft, ChevronRight, Heart, Download, Check, Video, Loader2, Info, Maximize2 } from 'lucide-react';
 import { activityApi, galleriesApi, siteSettingsApi } from '@/lib/api';
 import type { Gallery, GalleryPhoto, SiteSettings } from '@/lib/api';
 import { formatDate } from '@/lib/format';
@@ -26,6 +26,7 @@ export function GalleryView({ gallery, onBack }: { gallery: Gallery; onBack: () 
   }>({ done: 0, total: 0, stage: 'fetching' });
   const [downloadNote, setDownloadNote] = useState('');
   const [siteSettings, setSiteSettings] = useState<SiteSettings | null>(null);
+  const [showQualityInfo, setShowQualityInfo] = useState(false);
 
   useEffect(() => {
     siteSettingsApi.get().then(setSiteSettings).catch(() => setSiteSettings(null));
@@ -181,6 +182,23 @@ export function GalleryView({ gallery, onBack }: { gallery: Gallery; onBack: () 
         <p className="text-stone-500 text-sm">Diese Galerie enthält noch keine Fotos.</p>
       ) : (
         <>
+          <div className="mb-6">
+            <button
+              onClick={() => setShowQualityInfo((v) => !v)}
+              className="inline-flex items-center gap-1.5 text-xs text-stone-500 hover:text-stone-300 transition-colors"
+            >
+              <Info className="w-3.5 h-3.5" /> Fotos in reduzierter Qualität
+            </button>
+            {showQualityInfo && (
+              <p className="text-xs text-stone-500 mt-2 max-w-md leading-relaxed">
+                Damit die Galerie schnell lädt, werden die Fotos hier zunächst in reduzierter Auflösung
+                angezeigt. Im Vollbild (Klick auf ein Foto) kannst du jederzeit auf "Volle Qualität
+                anzeigen" tippen, um das Originalbild zu laden. Beim Herunterladen (einzeln oder als ZIP)
+                erhältst du immer automatisch die volle Original-Qualität.
+              </p>
+            )}
+          </div>
+
           {/* Selection toolbar */}
           <div className="flex flex-wrap items-center justify-between gap-3 mb-6 text-sm text-stone-400">
             <span>
@@ -371,9 +389,16 @@ function Lightbox({
   const photo = photos[index];
   const photoWatermarked = watermarkReady && photo.watermark_enabled && photo.media_type !== 'video';
   const [fav, setFav] = useState(isFavorite(photo.id));
+  // The lightbox opens with the same reduced-resolution preview used in the
+  // grid (fast) -- "Volle Qualität anzeigen" swaps the <img> src to the full
+  // original on demand, only for whoever actually wants to pixel-peep.
+  const [fullQuality, setFullQuality] = useState(false);
+  const [fullQualityLoading, setFullQualityLoading] = useState(false);
 
   useEffect(() => {
     setFav(isFavorite(photo.id));
+    setFullQuality(false);
+    setFullQualityLoading(false);
   }, [photo.id]);
 
   useEffect(() => {
@@ -442,13 +467,31 @@ function Lightbox({
       ) : (
         <div className="relative inline-block max-h-[85vh] max-w-[90vw]" onClick={(e) => e.stopPropagation()}>
           <img
-            src={photo.original_url}
+            src={fullQuality ? photo.original_url : photo.preview_url}
             alt={photo.title}
+            onLoad={() => setFullQualityLoading(false)}
             onContextMenu={photoWatermarked ? (e) => e.preventDefault() : undefined}
             draggable={!photoWatermarked}
             className="block max-h-[85vh] max-w-[90vw] object-contain"
           />
           {photoWatermarked && siteSettings && <WatermarkOverlay settings={siteSettings} />}
+          {!fullQuality && (
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                setFullQualityLoading(true);
+                setFullQuality(true);
+              }}
+              className="absolute bottom-3 right-3 flex items-center gap-1.5 bg-black/60 backdrop-blur-sm text-stone-200 text-xs px-3 py-1.5 rounded-full hover:bg-black/80 transition-colors"
+            >
+              <Maximize2 className="w-3.5 h-3.5" /> Volle Qualität anzeigen
+            </button>
+          )}
+          {fullQualityLoading && (
+            <div className="absolute inset-0 flex items-center justify-center bg-black/20">
+              <Loader2 className="w-6 h-6 text-stone-200 animate-spin" />
+            </div>
+          )}
         </div>
       )}
 
