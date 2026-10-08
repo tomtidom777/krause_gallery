@@ -246,6 +246,24 @@ export const portfolioApi = {
 export const adminPortfolioApi = {
   saveSettings: (payload: { title: string; description: string }) =>
     put<PortfolioSettings>('/admin/portfolio/settings', payload),
+  // Resizes the upload down to a web-friendly preview server-side before
+  // it's used as image_url -- see server/routes/portfolio.js for why this
+  // is a separate endpoint from uploadsApi.upload() (which stays full-res,
+  // shared with cover images/favicon/logo).
+  upload: async (file: File): Promise<{ url: string }> => {
+    const formData = new FormData();
+    formData.append('file', file);
+    const res = await fetch(`${API_BASE}/admin/portfolio/upload`, {
+      method: 'POST',
+      credentials: 'include',
+      body: formData,
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      throw new ApiError(res.status, data?.error ?? `Upload fehlgeschlagen (${res.status})`, data?.error);
+    }
+    return data as { url: string };
+  },
   addImage: (payload: Partial<PortfolioImage>) => post<PortfolioImage>('/admin/portfolio/images', payload),
   updateImage: (id: string, payload: Partial<PortfolioImage>) =>
     put<PortfolioImage>(`/admin/portfolio/images/${id}`, payload),

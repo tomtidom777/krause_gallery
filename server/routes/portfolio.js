@@ -1,8 +1,38 @@
 import express from 'express';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import multer from 'multer';
 import { db } from '../db.js';
+import { env } from '../env.js';
 import { requireAdmin } from '../auth.js';
+import { createImagePreview } from '../lib/media.js';
 import { mapPortfolioImage, mapPortfolioSettings } from '../lib/serialize.js';
+
+const PORTFOLIO_UPLOAD_TYPES = {
+  'image/jpeg': '.jpg',
+  'image/png': '.png',
+  'image/webp': '.webp',
+  'image/gif': '.gif',
+};
+
+const portfolioUpload = multer({
+  storage: multer.diskStorage({
+    destination: (_req, _file, cb) => cb(null, env.uploadsDir),
+    filename: (_req, file, cb) => {
+      const ext = PORTFOLIO_UPLOAD_TYPES[file.mimetype] ?? path.extname(file.originalname) ?? '';
+      cb(null, `${crypto.randomUUID()}${ext}`);
+    },
+  }),
+  limits: { fileSize: 100 * 1024 * 1024 }, // 100 MB
+  fileFilter: (_req, file, cb) => {
+    if (!PORTFOLIO_UPLOAD_TYPES[file.mimetype]) {
+      cb(new Error('Nur JPG, PNG, WEBP oder GIF sind erlaubt.'));
+      return;
+    }
+    cb(null, true);
+  },
+});
 
 function getSettings() {
   return db.prepare('SELECT * FROM portfolio_settings WHERE id = 1').get();
@@ -31,6 +61,42 @@ adminPortfolioRouter.put('/portfolio/settings', (req, res) => {
      ON CONFLICT (id) DO UPDATE SET title = excluded.title, description = excluded.description, updated_at = excluded.updated_at`,
   ).run(title, description, new Date().toISOString());
   res.json(mapPortfolioSettings(getSettings()));
+});
+
+// Dedicated upload endpoint for Portfolio photos uploaded from the admin's
+// PC -- unlike the generic /admin/uploads endpoint (shared with cover
+// images, the favicon and the site logo, which must stay untouched/full-
+// resolution), this one always resizes the upload down to a web-friendly
+// preview before it's ever used as image_url, same rationale and size cap
+// as the gallery-photo preview (createImagePreview(), server/lib/media.js)
+// -- the portfolio grid was otherwise loading full, untouched camera-
+// resolution files just to render masonry-grid-sized crops. The raw
+// upload is deleted once the resized version exists; if the file can't be
+// decoded as an image at all, the raw upload is kept and used directly
+// instead (same fallback as the gallery preview).
+adminPortfolioRouter.post('/portfolio/upload', (req, res) => {
+  portfolioUpload.single('file')(req, res, async (err) => {
+    if (err) {
+      const message =
+        err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE'
+          ? 'Datei ist zu groß (maximal 100 MB).'
+          : err.message || 'Upload fehlgeschlagen.';
+      return res.status(400).json({ error: message });
+    }
+    if (!req.file) return res.status(400).json({ error: 'Keine Datei erhalten.' });
+
+    try {
+      const previewFilename = await createImagePreview(req.file.path, env.uploadsDir);
+      if (previewFilename) {
+        fs.rm(req.file.path, { force: true }, () => {});
+        return res.status(201).json({ url: `/uploads/${previewFilename}` });
+      }
+      res.status(201).json({ url: `/uploads/${req.file.filename}` });
+    } catch (procErr) {
+      console.error('Portfolio-Vorschau fehlgeschlagen:', procErr);
+      res.status(201).json({ url: `/uploads/${req.file.filename}` });
+    }
+  });
 });
 
 adminPortfolioRouter.post('/portfolio/images', (req, res) => {

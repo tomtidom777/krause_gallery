@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { portfolioApi, adminPortfolioApi, driveApi, uploadsApi } from '@/lib/api';
+import { portfolioApi, adminPortfolioApi, driveApi } from '@/lib/api';
 import type { PortfolioImage, PortfolioSettings } from '@/lib/api';
 import { Plus, Trash2, ArrowUp, ArrowDown, Save, Video, Image, HardDrive, Upload, Stamp } from 'lucide-react';
 import { openMediaPicker } from '@/lib/googleDrivePicker';
@@ -169,7 +169,7 @@ export function AdminPortfolio() {
     setUploadError('');
     try {
       for (const file of Array.from(files)) {
-        const { url } = await uploadsApi.upload(file);
+        const { url } = await adminPortfolioApi.upload(file);
         await adminPortfolioApi.addImage({
           title: file.name.replace(/\.[^/.]+$/, ''),
           description: '',

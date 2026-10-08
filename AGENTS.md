@@ -397,6 +397,44 @@ Drive catches up: a cache hit always tries one quick (no-retry-delay)
 request to the real public thumbnail endpoint first, and only falls back
 to serving the cached file if that fails.
 
+## Photo quality in the grid vs. the lightbox vs. downloads
+Every gallery page shows a small dismissible-by-collapse info line near the
+top ("Fotos in reduzierter Qualität", an `Info` icon + one-line label that
+expands into a short explanation on click — not a hover-only tooltip, since
+this is public-facing and has to work on mobile) explaining that photos
+load in reduced resolution for speed, full quality is one tap away in the
+lightbox, and downloads are always full quality regardless.
+
+The masonry grid itself already only ever used `preview_url` (see "Data"
+above). The lightbox (`Lightbox` in `GalleryView.tsx`) used to load
+`original_url` directly for its main image — full camera resolution, no
+different from a download, just to look at one photo full-screen. It now
+opens with the same `preview_url` the grid just used (already in the
+browser's cache in the common case: open a photo from the grid you were
+just looking at), with a "Volle Qualität anzeigen" button (bottom-right of
+the image, `Maximize2` icon) that swaps the `<img>` `src` to `original_url`
+on demand — a one-way switch per photo (resets when you navigate to the
+next/previous photo, tracked by `photo.id`), with a spinner overlay while
+the larger file is still loading. Downloads (single-photo, ZIP) were
+already always `original_url` and are untouched by any of this.
+
+The Portfolio grid (`PortfolioSection.tsx`) has no lightbox at all (just a
+masonry grid with a CSS hover-scale effect, no separate full-size view), so
+there's only one image per entry (`portfolio_images.image_url`) rather than
+a preview/original pair like galleries. A Drive-picked Portfolio photo
+already used the Drive *thumbnail* endpoint for `image_url` (both the
+native-picker and classic-picker add flows in `AdminPortfolio.tsx`), but a
+PC-uploaded one went straight through the generic `/api/admin/uploads`
+endpoint with no resizing at all — full, untouched camera resolution in
+the grid. Fixed with a dedicated `POST /admin/portfolio/upload`
+(`server/routes/portfolio.js`, `adminPortfolioApi.upload()`) that runs the
+same `createImagePreview()` resize used for gallery photos and returns
+*that* as `image_url`, deleting the raw upload afterward since nothing
+references it (no original/full-quality concept exists for Portfolio,
+unlike galleries). The generic `/api/admin/uploads` endpoint itself is
+untouched — it's still shared with cover images, the favicon and the site
+logo, which must stay full-resolution.
+
 ## Downloads
 "Alle herunterladen"/"Auswahl herunterladen" in a gallery (`GalleryView.tsx`)
 and "Alle herunterladen" in the favorites view (`FavoritesView.tsx`) bundle
