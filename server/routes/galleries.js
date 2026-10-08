@@ -5,7 +5,7 @@ import path from 'node:path';
 import multer from 'multer';
 import { db } from '../db.js';
 import { env } from '../env.js';
-import { requireAdmin, isAdminRequest, timingSafeEqual } from '../auth.js';
+import { requireAdmin, timingSafeEqual } from '../auth.js';
 import { mapGallery, mapPhoto, mapGalleryDriveFolder } from '../lib/serialize.js';
 import {
   ensureGalleryMediaFolder,
@@ -101,11 +101,13 @@ publicGalleriesRouter.post('/galleries/:id/unlock', (req, res) => {
   if (!matchesGalleryPassword && !matchesAdminPassword) {
     return res.status(401).json({ error: 'invalid_password' });
   }
-  // Not logged while browsing with the admin's own session cookie, or when
-  // unlocked via the admin master password above -- the activity feed is
-  // meant to show what *other* people are doing, not the admin
-  // unlocking/testing their own password-protected gallery.
-  if (!isAdminRequest(req) && !matchesAdminPassword) {
+  // Logged whenever the gallery's own real password was used to unlock it
+  // -- including by the admin, logged in or not: typing the actual
+  // client-facing password is a real unlock, worth seeing in the feed (e.g.
+  // to confirm a password you just set/shared actually works). Only the
+  // admin-master-password shortcut above is excluded, since that's never
+  // meant to represent a real visitor interaction.
+  if (!matchesAdminPassword) {
     logActivity('gallery_unlock', { galleryId: gallery.id, galleryName: gallery.name });
   }
   res.json({ photos: listPhotos(gallery.id) });
