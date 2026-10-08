@@ -414,9 +414,18 @@ browser's cache in the common case: open a photo from the grid you were
 just looking at), with a "Volle Qualität anzeigen" button (bottom-right of
 the image, `Maximize2` icon) that swaps the `<img>` `src` to `original_url`
 on demand — a one-way switch per photo (resets when you navigate to the
-next/previous photo, tracked by `photo.id`), with a spinner overlay while
-the larger file is still loading. Downloads (single-photo, ZIP) were
-already always `original_url` and are untouched by any of this.
+next/previous photo, tracked by `photo.id`). While the larger file is
+loading, the button itself switches to a spinner + "Lädt Originalqualität
+…" label (not just a generic overlay) and stays in that state — and stays
+*mounted* — until the `<img>`'s `onLoad` actually fires for the original;
+it's only removed from the DOM once the load is genuinely done, not the
+instant it's tapped. That distinction mattered in practice: on a slow
+connection with no visible feedback at all, the wait looked indistinguishable
+from the lightbox having silently closed, and conditionally unmounting the
+button synchronously on tap was close enough to that same moment that it
+looked like tapping it had closed the lightbox outright. Downloads
+(single-photo, ZIP) were already always `original_url` and are untouched by
+any of this.
 
 The Portfolio grid (`PortfolioSection.tsx`) has no lightbox at all (just a
 masonry grid with a CSS hover-scale effect, no separate full-size view), so

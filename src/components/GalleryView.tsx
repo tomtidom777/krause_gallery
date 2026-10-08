@@ -392,13 +392,21 @@ function Lightbox({
   // The lightbox opens with the same reduced-resolution preview used in the
   // grid (fast) -- "Volle Qualität anzeigen" swaps the <img> src to the full
   // original on demand, only for whoever actually wants to pixel-peep.
+  // `fullQualityDone` (not just `fullQuality`) gates whether the button is
+  // still rendered -- it only disappears once the original has actually
+  // finished loading (the <img>'s onLoad fires), so it stays mounted and
+  // visibly shows a "Lädt …" state for the whole wait instead of vanishing
+  // the instant it's tapped, which on a slow connection looked like nothing
+  // was happening (or like the lightbox itself had closed).
   const [fullQuality, setFullQuality] = useState(false);
   const [fullQualityLoading, setFullQualityLoading] = useState(false);
+  const [fullQualityDone, setFullQualityDone] = useState(false);
 
   useEffect(() => {
     setFav(isFavorite(photo.id));
     setFullQuality(false);
     setFullQualityLoading(false);
+    setFullQualityDone(false);
   }, [photo.id]);
 
   useEffect(() => {
@@ -469,28 +477,37 @@ function Lightbox({
           <img
             src={fullQuality ? photo.original_url : photo.preview_url}
             alt={photo.title}
-            onLoad={() => setFullQualityLoading(false)}
+            onLoad={() => {
+              setFullQualityLoading(false);
+              if (fullQuality) setFullQualityDone(true);
+            }}
             onContextMenu={photoWatermarked ? (e) => e.preventDefault() : undefined}
             draggable={!photoWatermarked}
             className="block max-h-[85vh] max-w-[90vw] object-contain"
           />
           {photoWatermarked && siteSettings && <WatermarkOverlay settings={siteSettings} />}
-          {!fullQuality && (
+          {!fullQualityDone && (
             <button
+              type="button"
               onClick={(e) => {
                 e.stopPropagation();
+                if (fullQualityLoading) return;
                 setFullQualityLoading(true);
                 setFullQuality(true);
               }}
-              className="absolute bottom-3 right-3 flex items-center gap-1.5 bg-black/60 backdrop-blur-sm text-stone-200 text-xs px-3 py-1.5 rounded-full hover:bg-black/80 transition-colors"
+              disabled={fullQualityLoading}
+              className="absolute bottom-3 right-3 flex items-center gap-1.5 bg-black/60 backdrop-blur-sm text-stone-200 text-xs px-3 py-1.5 rounded-full hover:bg-black/80 transition-colors disabled:hover:bg-black/60 disabled:cursor-wait"
             >
-              <Maximize2 className="w-3.5 h-3.5" /> Volle Qualität anzeigen
+              {fullQualityLoading ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" /> Lädt Originalqualität …
+                </>
+              ) : (
+                <>
+                  <Maximize2 className="w-3.5 h-3.5" /> Volle Qualität anzeigen
+                </>
+              )}
             </button>
-          )}
-          {fullQualityLoading && (
-            <div className="absolute inset-0 flex items-center justify-center bg-black/20">
-              <Loader2 className="w-6 h-6 text-stone-200 animate-spin" />
-            </div>
           )}
         </div>
       )}
