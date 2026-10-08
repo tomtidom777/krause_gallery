@@ -212,9 +212,12 @@ unconditionally so a wrong guess takes the same time either way via
 `timingSafeEqual`, `server/auth.js`). Lets the admin open/preview any
 protected gallery — e.g. from a phone, without being logged into the full
 admin panel — without having to know or look up that specific gallery's
-password. Unlocking this way is never logged to the activity feed either
-(same as being logged in via the admin session cookie), since it's
-definitionally the site owner.
+password. Unlocking this way is never logged to the activity feed, since
+it's definitionally the site owner just previewing — unlike unlocking with
+the gallery's own real password, which *is* logged regardless of whether
+the admin happens to be logged in at the time (e.g. to confirm a password
+they just set actually works) — only the master-password shortcut itself
+is excluded, not "any unlock while an admin session cookie is present".
 
 The password and share-link reveal panels below a `GalleryRow` (and the
 row's own action buttons) live in a `flex` container, not a CSS grid —
@@ -630,14 +633,22 @@ fully server-authoritative instead: it's logged directly inside the
 existing `POST /galleries/:id/unlock` route, only in the branch where
 `bcrypt.compareSync` actually succeeds.
 
-Neither side logs while the request carries a valid admin session cookie
-(`isAdminRequest(req)` in `server/auth.js`, checked in both
-`POST /activity/downloads` and the unlock route) — the feed is meant to
-show what *other* people are doing, so the admin browsing the public site
-or a password-protected gallery in the same browser they're logged into
-the admin panel with (that cookie is sent on every same-origin request,
-public pages included) doesn't show up as if a visitor did it. A genuine
-visitor, with no admin cookie at all, is logged normally either way.
+Downloads never log while the request carries a valid admin session cookie
+(`isAdminRequest(req)` in `server/auth.js`, checked in
+`POST /activity/downloads`) — the feed is meant to show what *other* people
+are doing, so the admin browsing/downloading from the public site in the
+same browser they're logged into the admin panel with (that cookie is sent
+on every same-origin request, public pages included) doesn't show up as if
+a visitor did it. A genuine visitor, with no admin cookie at all, is logged
+normally.
+
+The gallery-unlock side is *not* gated on the admin cookie the same way,
+only on which password unlocked it: unlocking with the gallery's own real
+share password is always logged, even if the admin happens to be logged in
+at the time (e.g. testing that a password they just set actually works) —
+only unlocking via the admin-master-password shortcut (above, "Gallery
+visibility") is excluded, since that one specifically can never represent
+a real visitor's experience.
 
 ## Notes
 - The app uses hash-based routing (`#admin`, `#portfolio`, `#galleries`, `#about`).
