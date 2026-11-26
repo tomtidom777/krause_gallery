@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { adminGalleriesApi, driveApi, siteSettingsApi } from '@/lib/api';
 import type { Gallery, GalleryPhoto, GalleryDriveFolder } from '@/lib/api';
-import { X, Plus, Trash2, ArrowUp, ArrowDown, HardDrive, Upload, Video, Image, Stamp, FolderOpen, RefreshCw } from 'lucide-react';
+import { X, Plus, Trash2, ArrowUp, ArrowDown, HardDrive, Upload, Video, Image, Stamp, FolderOpen, RefreshCw, GripVertical, Clock, Film } from 'lucide-react';
+import { captureVideoFrame } from '@/lib/videoPoster';
 import { isWatermarkConfigured } from '@/lib/watermark';
 import { openMediaPicker } from '@/lib/googleDrivePicker';
 import { DriveFolderPicker } from '@/components/DriveFolderPicker';
@@ -31,6 +32,19 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
   const [uploadingMedia, setUploadingMedia] = useState(false);
   const [uploadError, setUploadError] = useState('');
   const [watermarkConfigured, setWatermarkConfigured] = useState(true);
+  const [uploadStatus, setUploadStatus] = useState('');
+  // Drag & drop reordering (desktop; the arrow buttons stay for touch).
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [dragOverId, setDragOverId] = useState<string | null>(null);
+  const [orderBusy, setOrderBusy] = useState(false);
+  const [orderResult, setOrderResult] = useState('');
+  const [posterProgress, setPosterProgress] = useState<string>('');
+
+  // A video "has no poster" when its preview_url is just the video file
+  // itself (local uploads before posters existed, Drive/URL videos).
+  const lacksPoster = (p: GalleryPhoto) =>
+    p.media_type === 'video' && (p.preview_url === p.original_url || p.preview_url === p.video_url);
+  const videosWithoutPoster = photos.filter(lacksPoster);
 
   useEffect(() => {
     siteSettingsApi.get().then((s) => setWatermarkConfigured(isWatermarkConfigured(s))).catch(() => setWatermarkConfigured(true));
@@ -138,13 +152,81 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
     refreshPhotos();
   };
 
-  const movePhoto = async (photo: GalleryPhoto, direction: 'up' | 'down') => {
+  // Optimistically shows the new order, then saves it in one request.
+  const saveOrder = async (ordered: GalleryPhoto[]) => {
+    setPhotos(ordered);
+    try {
+      const { photos: saved } = await adminGalleriesApi.reorderPhotos(gallery.id, ordered.map((p) => p.id));
+      setPhotos(saved);
+    } catch {
+      refreshPhotos();
+    }
+  };
+
+  const movePhoto = (photo: GalleryPhoto, direction: 'up' | 'down') => {
     const idx = photos.findIndex((p) => p.id === photo.id);
-    if (direction === 'up' && idx === 0) return;
-    if (direction === 'down' && idx === photos.length - 1) return;
-    const swap = direction === 'up' ? photos[idx - 1] : photos[idx + 1];
-    await adminGalleriesApi.updatePhoto(gallery.id, photo.id, { sort_order: swap.sort_order });
-    await adminGalleriesApi.updatePhoto(gallery.id, swap.id, { sort_order: photo.sort_order });
+    const target = direction === 'up' ? idx - 1 : idx + 1;
+    if (target < 0 || target >= photos.length) return;
+    const next = [...photos];
+    [next[idx], next[target]] = [next[target], next[idx]];
+    saveOrder(next);
+  };
+
+  const dropOn = (targetId: string) => {
+    const fromId = dragId;
+    setDragId(null);
+    setDragOverId(null);
+    if (!fromId || fromId === targetId) return;
+    const next = photos.filter((p) => p.id !== fromId);
+    const moved = photos.find((p) => p.id === fromId);
+    const targetIdx = next.findIndex((p) => p.id === targetId);
+    if (!moved || targetIdx < 0) return;
+    // Dropping onto a row below the dragged one puts it after that row,
+    // onto a row above puts it before -- matches what the eye expects.
+    const fromIdx = photos.findIndex((p) => p.id === fromId);
+    const originalTargetIdx = photos.findIndex((p) => p.id === targetId);
+    next.splice(originalTargetIdx > fromIdx ? targetIdx + 1 : targetIdx, 0, moved);
+    saveOrder(next);
+  };
+
+  const sortByCaptureTime = async () => {
+    if (!confirm('Alle Fotos nach Aufnahmezeit (aus den Kameradaten) neu sortieren? Die bisherige Reihenfolge geht dabei verloren.')) return;
+    setOrderBusy(true);
+    setOrderResult('');
+    try {
+      const result = await adminGalleriesApi.sortByCaptureTime(gallery.id);
+      setPhotos(result.photos);
+      setOrderResult(
+        result.undated > 0
+          ? `Sortiert. ${result.undated} Datei(en) ohne Aufnahmezeit stehen am Ende (in bisheriger Reihenfolge).`
+          : 'Nach Aufnahmezeit sortiert.',
+      );
+    } catch (err) {
+      setOrderResult(err instanceof Error ? err.message : 'Sortieren fehlgeschlagen.');
+    }
+    setOrderBusy(false);
+  };
+
+  const generateMissingPosters = async () => {
+    const targets = videosWithoutPoster;
+    let ok = 0;
+    for (let i = 0; i < targets.length; i++) {
+      setPosterProgress(`Erzeuge Vorschaubild ${i + 1}/${targets.length} …`);
+      const video = targets[i];
+      const frame = await captureVideoFrame(video.video_url || video.original_url);
+      if (!frame) continue;
+      try {
+        await adminGalleriesApi.setVideoPoster(gallery.id, video.id, frame);
+        ok++;
+      } catch {
+        /* keep going with the rest */
+      }
+    }
+    setPosterProgress(
+      ok === targets.length
+        ? `${ok} Vorschaubild(er) erzeugt.`
+        : `${ok} von ${targets.length} erzeugt — der Rest konnte im Browser nicht gelesen werden (Format/Codec).`,
+    );
     refreshPhotos();
   };
 
@@ -261,11 +343,23 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
     setUploadingMedia(true);
     setUploadError('');
     try {
-      await adminGalleriesApi.uploadMedia(gallery.id, Array.from(files));
+      const list = Array.from(files);
+      // Grab a still frame from each video first, so it gets a real poster
+      // in the gallery grid (see src/lib/videoPoster.ts).
+      const posters = new Map<number, Blob>();
+      const videoIdx = list.flatMap((f, i) => (f.type.startsWith('video/') ? [i] : []));
+      for (let n = 0; n < videoIdx.length; n++) {
+        setUploadStatus(`Erzeuge Video-Vorschaubild ${n + 1}/${videoIdx.length} …`);
+        const frame = await captureVideoFrame(list[videoIdx[n]]);
+        if (frame) posters.set(videoIdx[n], frame);
+      }
+      setUploadStatus('Lädt hoch …');
+      await adminGalleriesApi.uploadMedia(gallery.id, list, posters);
       refreshPhotos();
     } catch (err) {
       setUploadError(err instanceof Error ? err.message : 'Upload fehlgeschlagen.');
     }
+    setUploadStatus('');
     setUploadingMedia(false);
   };
 
@@ -422,7 +516,7 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
                 onChange={(e) => uploadLocalFiles(e.target.files)}
                 className="block w-full text-xs text-stone-400 file:mr-2 file:py-2 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-medium file:bg-stone-100 file:text-stone-900 hover:file:bg-white file:cursor-pointer cursor-pointer"
               />
-              {uploadingMedia && <p className="text-xs text-stone-400">Lädt hoch …</p>}
+              {uploadingMedia && <p className="text-xs text-stone-400">{uploadStatus || 'Lädt hoch …'}</p>}
               {uploadError && <p className="text-xs text-red-400">{uploadError}</p>}
               {gallery.media_folder && (
                 <p className="text-[11px] text-stone-600 truncate" title={gallery.media_folder}>
@@ -513,6 +607,32 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
                 )}
               </div>
 
+              <div className="flex items-center gap-2 flex-wrap text-xs text-stone-400">
+                <button
+                  onClick={sortByCaptureTime}
+                  disabled={orderBusy}
+                  title="Liest die Aufnahmezeit aus den Kameradaten (EXIF bzw. Google Drive)"
+                  className="flex items-center gap-1.5 px-2 py-1 rounded border border-white/10 hover:bg-white/5 disabled:opacity-50 transition-colors"
+                >
+                  <Clock className="w-3.5 h-3.5" />
+                  {orderBusy ? 'Sortiert …' : 'Nach Aufnahmezeit sortieren'}
+                </button>
+                {videosWithoutPoster.length > 0 && (
+                  <button
+                    onClick={generateMissingPosters}
+                    disabled={posterProgress.endsWith('…')}
+                    className="flex items-center gap-1.5 px-2 py-1 rounded border border-white/10 hover:bg-white/5 disabled:opacity-50 transition-colors"
+                  >
+                    <Film className="w-3.5 h-3.5" />
+                    Video-Vorschaubilder erzeugen ({videosWithoutPoster.length})
+                  </button>
+                )}
+                <span className="text-stone-600 hidden md:inline">· Reihenfolge per Ziehen am ⋮⋮-Griff ändern</span>
+              </div>
+              {(orderResult || posterProgress) && (
+                <p className="text-xs text-stone-400">{[orderResult, posterProgress].filter(Boolean).join(' ')}</p>
+              )}
+
               <div className="flex items-center justify-between flex-wrap gap-2 text-xs text-stone-400">
                 <label className="flex items-center gap-2 cursor-pointer">
                   <input
@@ -536,14 +656,57 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
               </div>
 
               {photos.map((photo, idx) => (
-                <div key={photo.id} className="flex items-center gap-3 bg-white/[0.02] border border-white/5 rounded-lg p-3">
+                <div
+                  key={photo.id}
+                  draggable
+                  onDragStart={(e) => {
+                    setDragId(photo.id);
+                    e.dataTransfer.effectAllowed = 'move';
+                  }}
+                  onDragOver={(e) => {
+                    if (!dragId) return;
+                    e.preventDefault();
+                    if (dragOverId !== photo.id) setDragOverId(photo.id);
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    dropOn(photo.id);
+                  }}
+                  onDragEnd={() => {
+                    setDragId(null);
+                    setDragOverId(null);
+                  }}
+                  className={`flex items-center gap-3 bg-white/[0.02] border rounded-lg p-3 transition-colors ${
+                    dragOverId === photo.id && dragId !== photo.id
+                      ? 'border-stone-300/60 bg-white/[0.06]'
+                      : 'border-white/5'
+                  } ${dragId === photo.id ? 'opacity-40' : ''}`}
+                >
+                  <GripVertical
+                    className="w-4 h-4 text-stone-600 flex-shrink-0 cursor-grab active:cursor-grabbing hidden md:block"
+                    aria-label="Ziehen zum Sortieren"
+                  />
                   <input
                     type="checkbox"
                     checked={selected.has(photo.id)}
                     onChange={() => toggleSelected(photo.id)}
                     className="accent-stone-300 flex-shrink-0"
                   />
-                  <img src={photo.preview_url} alt="" className="w-14 h-14 rounded object-cover flex-shrink-0" />
+                  {lacksPoster(photo) ? (
+                    <div
+                      title="Noch kein Vorschaubild"
+                      className="w-14 h-14 rounded bg-white/5 flex items-center justify-center flex-shrink-0"
+                    >
+                      <Video className="w-5 h-5 text-stone-500" />
+                    </div>
+                  ) : (
+                    <img
+                      src={photo.preview_url}
+                      alt=""
+                      draggable={false}
+                      className="w-14 h-14 rounded object-cover flex-shrink-0"
+                    />
+                  )}
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-1.5">
                       {photo.media_type === 'video' && <Video className="w-3.5 h-3.5 text-blue-400 flex-shrink-0" />}

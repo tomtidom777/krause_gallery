@@ -30,6 +30,9 @@ export function mapGallery(row) {
     // than persisted, so it always reflects the gallery's current photos.
     display_cover_url:
       row.cover_url || (row.auto_cover_banner === 0 ? row.first_photo_url ?? '' : '') || '',
+    // Optional "gültig bis" date (YYYY-MM-DD, inclusive) -- past it, the
+    // gallery disappears from every public endpoint (410 "expired").
+    expires_at: row.expires_at ?? null,
     photo_count: row.photo_count ?? undefined,
     share_token: row.share_token ?? undefined,
   };

@@ -3,6 +3,7 @@ import { portfolioApi, siteSettingsApi } from '@/lib/api';
 import type { PortfolioImage, PortfolioSettings, SiteSettings } from '@/lib/api';
 import { Video } from 'lucide-react';
 import { WatermarkOverlay } from '@/components/WatermarkOverlay';
+import { ProtectedImage } from '@/components/ProtectedImage';
 import { isWatermarkConfigured } from '@/lib/watermark';
 
 export function PortfolioSection() {
@@ -63,12 +64,11 @@ export function PortfolioSection() {
                     className="w-full object-cover transition-transform duration-700 group-hover:scale-[1.03]"
                   />
                 ) : (
-                  <img
+                  <ProtectedImage
+                    protect={watermarked}
                     src={img.image_url}
                     alt={img.title}
                     loading="lazy"
-                    onContextMenu={watermarked ? (e) => e.preventDefault() : undefined}
-                    draggable={!watermarked}
                     className="w-full object-cover transition-transform duration-700 group-hover:scale-[1.03]"
                   />
                 )}

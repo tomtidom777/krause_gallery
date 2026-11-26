@@ -1,0 +1,6 @@
+# Public pages (home, portfolio, gallery overview) may be indexed.
+# Privately shared gallery links (/g/...) are deliberately NOT blocked here:
+# link-preview crawlers (WhatsApp, iMessage, X, ...) must be able to read them
+# to show a preview card. They carry their own noindex tag/header instead.
+User-agent: *
+Disallow: /api/admin/

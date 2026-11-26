@@ -71,6 +71,8 @@ export type Gallery = {
   /** What to actually render as this gallery's cover — cover_url itself,
    * the first photo when the banner is disabled, or '' (render CoverBanner). */
   display_cover_url: string;
+  /** Optional "gültig bis" date (YYYY-MM-DD, inclusive). */
+  expires_at: string | null;
   photo_count?: number;
   share_token?: string;
 };
@@ -160,7 +162,7 @@ export type SiteSettings = {
 
 export type ActivityEvent = {
   id: string;
-  type: 'download' | 'gallery_unlock';
+  type: 'download' | 'gallery_unlock' | 'favorites';
   gallery_id: string | null;
   gallery_name: string;
   detail: string;
@@ -219,9 +221,33 @@ export const adminGalleriesApi = {
     ),
   removeDriveFolder: (id: string, folderRefId: string) =>
     del<{ ok: true; removedPhotos: number }>(`/admin/galleries/${id}/drive-folders/${folderRefId}`),
-  uploadMedia: async (id: string, files: File[]): Promise<{ inserted: number; photos: GalleryPhoto[] }> => {
+  reorderPhotos: (id: string, photoIds: string[]) =>
+    put<{ ok: true; photos: GalleryPhoto[] }>(`/admin/galleries/${id}/photos/order`, { photoIds }),
+  sortByCaptureTime: (id: string) =>
+    post<{ sorted: number; undated: number; photos: GalleryPhoto[] }>(
+      `/admin/galleries/${id}/photos/sort-by-capture-time`,
+    ),
+  setVideoPoster: async (id: string, photoId: string, poster: Blob): Promise<GalleryPhoto> => {
+    const formData = new FormData();
+    formData.append('poster', poster, 'poster.jpg');
+    const res = await fetch(`${API_BASE}/admin/galleries/${id}/photos/${photoId}/poster`, {
+      method: 'POST',
+      credentials: 'include',
+      body: formData,
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) throw new ApiError(res.status, data?.error ?? `Upload fehlgeschlagen (${res.status})`, data?.error);
+    return data as GalleryPhoto;
+  },
+  /** `posters` maps an index in `files` (a video) to a grabbed JPEG frame. */
+  uploadMedia: async (
+    id: string,
+    files: File[],
+    posters: Map<number, Blob> = new Map(),
+  ): Promise<{ inserted: number; photos: GalleryPhoto[] }> => {
     const formData = new FormData();
     files.forEach((file) => formData.append('files', file));
+    posters.forEach((blob, idx) => formData.append('posters', blob, `poster-${idx}.jpg`));
     const res = await fetch(`${API_BASE}/admin/galleries/${id}/media-upload`, {
       method: 'POST',
       credentials: 'include',
@@ -332,6 +358,11 @@ export const activityApi = {
   // callers so a logging hiccup never blocks the download itself.
   logDownload: (payload: { gallery_id?: string | null; gallery_name: string; detail: string }) =>
     post<{ ok: true }>('/activity/downloads', payload),
+  sendFavorites: (payload: {
+    name: string;
+    message: string;
+    items: { gallery_id: string; photo_ids: string[] }[];
+  }) => post<{ ok: true; galleries: number; photos: number }>('/activity/favorites', payload),
 };
 
 export const adminActivityApi = {

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { adminGalleriesApi } from '@/lib/api';
 import type { Gallery } from '@/lib/api';
-import { X, Lock, Unlock, EyeOff } from 'lucide-react';
+import { X, Lock, Unlock, EyeOff, CalendarClock } from 'lucide-react';
 import { CoverImagePicker } from '@/components/CoverImagePicker';
 
 export function AdminGalleryModal({
@@ -22,6 +22,7 @@ export function AdminGalleryModal({
   const [autoCoverBanner, setAutoCoverBanner] = useState(gallery?.auto_cover_banner ?? true);
   const [published, setPublished] = useState(gallery?.published ?? false);
   const [unlisted, setUnlisted] = useState(gallery?.unlisted ?? false);
+  const [expiresAt, setExpiresAt] = useState(gallery?.expires_at ?? '');
   const [password, setPassword] = useState('');
   const [removePassword, setRemovePassword] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -43,6 +44,7 @@ export function AdminGalleryModal({
         published,
         unlisted,
         auto_cover_banner: autoCoverBanner,
+        expires_at: expiresAt || null,
       };
 
       const saved = isEdit
@@ -163,6 +165,37 @@ export function AdminGalleryModal({
               <EyeOff className="w-3.5 h-3.5 flex-shrink-0" />
               Privat teilen — nicht in der Galerie-Übersicht, nur per Link erreichbar
             </label>
+          </div>
+
+          {/* Optional expiry ("gültig bis") */}
+          <div className="border border-white/10 rounded-lg p-4 space-y-2">
+            <div className="flex items-center gap-2 text-sm text-stone-200">
+              <CalendarClock className="w-4 h-4 text-stone-400" />
+              <span>Verfügbar bis</span>
+              <span className="text-xs text-stone-500">(optional)</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <input
+                type="date"
+                value={expiresAt}
+                onChange={(e) => setExpiresAt(e.target.value)}
+                className="modal-input"
+              />
+              {expiresAt && (
+                <button
+                  type="button"
+                  onClick={() => setExpiresAt('')}
+                  className="text-xs text-stone-400 hover:text-stone-200 whitespace-nowrap px-2"
+                >
+                  Entfernen
+                </button>
+              )}
+            </div>
+            <p className="text-xs text-stone-500 leading-relaxed">
+              Nach diesem Tag ist die Galerie für Besucher automatisch nicht mehr erreichbar (auch nicht per
+              Link) — Fotos und Einstellungen bleiben erhalten. Datum verlängern oder entfernen macht sie
+              sofort wieder sichtbar.
+            </p>
           </div>
 
           {error && <p className="text-sm text-red-400">{error}</p>}

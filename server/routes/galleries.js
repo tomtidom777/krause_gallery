@@ -14,7 +14,9 @@ import {
   generatePreviewsInBackground,
 } from '../lib/media.js';
 import { syncDriveFolder } from '../lib/driveSync.js';
+import { sortGalleryByCaptureTime } from '../lib/captureTime.js';
 import { logActivity } from '../lib/activity.js';
+import { clientKey, tooManyAttempts, unlockLimiter } from '../lib/rateLimit.js';
 
 // first_photo_url backs mapGallery()'s display_cover_url fallback (used
 // when auto_cover_banner is turned off and no explicit cover_url is set).
@@ -39,6 +41,39 @@ const ADMIN_GALLERY_SELECT = `
     (SELECT preview_url FROM gallery_photos p WHERE p.gallery_id = g.id ORDER BY p.sort_order ASC LIMIT 1) AS first_photo_url
   FROM galleries g
 `;
+
+// Calendar date (YYYY-MM-DD) in the site's own timezone -- expires_at is a
+// plain date picked in the admin ("gültig bis"), meant inclusively: a gallery
+// with expires_at = 2026-12-31 is still reachable all of Dec 31st, German time.
+export function todayInSiteTimezone() {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: process.env.SITE_TIMEZONE || 'Europe/Berlin',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
+}
+
+export function isExpired(row) {
+  return !!row?.expires_at && row.expires_at < todayInSiteTimezone();
+}
+
+// A gallery a visitor may see at all: published and not past its expiry date.
+// Returns the reason it's unavailable, or null if it's fine.
+export function publicUnavailableReason(row) {
+  if (!row || !row.published) return 'not_found';
+  if (isExpired(row)) return 'expired';
+  return null;
+}
+
+function sendUnavailable(res, reason) {
+  return res.status(reason === 'expired' ? 410 : 404).json({ error: reason });
+}
+
+function normalizeExpiry(value) {
+  if (value === null || value === undefined || value === '') return null;
+  return /^\d{4}-\d{2}-\d{2}$/.test(String(value)) ? String(value) : undefined;
+}
 
 function getGalleryRow(id) {
   return db.prepare(`${GALLERY_SELECT} WHERE g.id = ?`).get(id);
@@ -66,13 +101,15 @@ publicGalleriesRouter.get('/galleries', (_req, res) => {
   // admin), they're just excluded from this public overview.
   const rows = db
     .prepare(`${GALLERY_SELECT} WHERE g.published = 1 AND g.unlisted = 0 ORDER BY g.date DESC`)
-    .all();
+    .all()
+    .filter((row) => !isExpired(row));
   res.json(rows.map(mapGallery));
 });
 
 publicGalleriesRouter.get('/galleries/:id/photos', (req, res) => {
   const gallery = getGalleryRow(req.params.id);
-  if (!gallery || !gallery.published) return res.status(404).json({ error: 'not_found' });
+  const unavailable = publicUnavailableReason(gallery);
+  if (unavailable) return sendUnavailable(res, unavailable);
   if (gallery.is_protected) {
     return res.status(401).json({ error: 'password_required' });
   }
@@ -81,7 +118,8 @@ publicGalleriesRouter.get('/galleries/:id/photos', (req, res) => {
 
 publicGalleriesRouter.post('/galleries/:id/unlock', (req, res) => {
   const gallery = getGalleryRow(req.params.id);
-  if (!gallery || !gallery.published) return res.status(404).json({ error: 'not_found' });
+  const unavailable = publicUnavailableReason(gallery);
+  if (unavailable) return sendUnavailable(res, unavailable);
   const secret = db
     .prepare('SELECT password_hash FROM gallery_secrets WHERE gallery_id = ?')
     .get(gallery.id);
@@ -89,6 +127,9 @@ publicGalleriesRouter.post('/galleries/:id/unlock', (req, res) => {
     // Not protected — behave like a normal fetch.
     return res.json({ photos: listPhotos(gallery.id) });
   }
+  const limiterKey = clientKey(req);
+  const wait = unlockLimiter.blockedFor(limiterKey);
+  if (wait > 0) return tooManyAttempts(res, wait);
   const password = String(req.body?.password ?? '');
   // The site's own admin password also works as a master key here, on top
   // of the gallery's own share password -- lets the admin preview/open any
@@ -99,6 +140,7 @@ publicGalleriesRouter.post('/galleries/:id/unlock', (req, res) => {
   const matchesGalleryPassword = password !== '' && bcrypt.compareSync(password, secret.password_hash);
   const matchesAdminPassword = password !== '' && timingSafeEqual(password, env.adminPassword);
   if (!matchesGalleryPassword && !matchesAdminPassword) {
+    unlockLimiter.fail(limiterKey);
     return res.status(401).json({ error: 'invalid_password' });
   }
   // Logged whenever the gallery's own real password was used to unlock it
@@ -107,6 +149,7 @@ publicGalleriesRouter.post('/galleries/:id/unlock', (req, res) => {
   // to confirm a password you just set/shared actually works). Only the
   // admin-master-password shortcut above is excluded, since that's never
   // meant to represent a real visitor interaction.
+  unlockLimiter.succeed(limiterKey);
   if (!matchesAdminPassword) {
     logActivity('gallery_unlock', { galleryId: gallery.id, galleryName: gallery.name });
   }
@@ -117,7 +160,8 @@ publicGalleriesRouter.get('/gallery-links/:token', (req, res) => {
   const link = db.prepare('SELECT gallery_id FROM gallery_links WHERE token = ?').get(req.params.token);
   if (!link) return res.status(404).json({ error: 'not_found' });
   const gallery = getGalleryRow(link.gallery_id);
-  if (!gallery || !gallery.published) return res.status(404).json({ error: 'not_found' });
+  const unavailable = publicUnavailableReason(gallery);
+  if (unavailable) return sendUnavailable(res, unavailable);
   res.json(mapGallery(gallery));
 });
 
@@ -144,13 +188,16 @@ adminGalleriesRouter.post('/galleries', (req, res) => {
     unlisted = false,
     drive_folder_id = null,
     auto_cover_banner = true,
+    expires_at = null,
   } = req.body ?? {};
   if (!name || !date) return res.status(400).json({ error: 'name und date sind erforderlich.' });
+  const expiry = normalizeExpiry(expires_at);
+  if (expiry === undefined) return res.status(400).json({ error: 'Ungültiges Ablaufdatum.' });
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
   db.prepare(
-    `INSERT INTO galleries (id, name, date, venue, description, cover_url, published, unlisted, drive_folder_id, auto_cover_banner, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO galleries (id, name, date, venue, description, cover_url, published, unlisted, drive_folder_id, auto_cover_banner, expires_at, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     id,
     name,
@@ -162,6 +209,7 @@ adminGalleriesRouter.post('/galleries', (req, res) => {
     unlisted ? 1 : 0,
     drive_folder_id || null,
     auto_cover_banner ? 1 : 0,
+    expiry,
     now,
     now,
   );
@@ -181,9 +229,12 @@ adminGalleriesRouter.put('/galleries/:id', (req, res) => {
     unlisted = !!existing.unlisted,
     drive_folder_id = existing.drive_folder_id,
     auto_cover_banner = !!existing.auto_cover_banner,
+    expires_at = existing.expires_at,
   } = req.body ?? {};
+  const expiry = normalizeExpiry(expires_at);
+  if (expiry === undefined) return res.status(400).json({ error: 'Ungültiges Ablaufdatum.' });
   db.prepare(
-    `UPDATE galleries SET name = ?, date = ?, venue = ?, description = ?, cover_url = ?, published = ?, unlisted = ?, drive_folder_id = ?, auto_cover_banner = ?, updated_at = ?
+    `UPDATE galleries SET name = ?, date = ?, venue = ?, description = ?, cover_url = ?, published = ?, unlisted = ?, drive_folder_id = ?, auto_cover_banner = ?, expires_at = ?, updated_at = ?
      WHERE id = ?`,
   ).run(
     name,
@@ -195,6 +246,7 @@ adminGalleriesRouter.put('/galleries/:id', (req, res) => {
     unlisted ? 1 : 0,
     drive_folder_id || null,
     auto_cover_banner ? 1 : 0,
+    expiry,
     new Date().toISOString(),
     req.params.id,
   );
@@ -304,7 +356,14 @@ adminGalleriesRouter.post('/galleries/:id/media-upload', (req, res) => {
   // 300 files -- generous for a full event shoot uploaded as one batch,
   // matching what a folder-of-photos upload from the admin's PC actually
   // looks like in practice.
-  mediaUpload.array('files', 300)(req, res, async (err) => {
+  // `posters`: optional JPEG frames the admin's browser grabbed from each
+  // uploaded video (src/lib/videoPoster.ts), named "poster-<i>.jpg" where i
+  // is that video's index within `files` -- used as the video's preview_url
+  // so the gallery grid shows a real still instead of a black box.
+  mediaUpload.fields([
+    { name: 'files', maxCount: 300 },
+    { name: 'posters', maxCount: 300 },
+  ])(req, res, async (err) => {
     if (err) {
       const message =
         err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE'
@@ -316,8 +375,12 @@ adminGalleriesRouter.post('/galleries/:id/media-upload', (req, res) => {
     // Re-fetch: the destination callback above may have just assigned
     // media_folder for the first time.
     const gallery = getGalleryRow(req.params.id);
-    const files = req.files ?? [];
-    if (files.length === 0) return res.status(400).json({ error: 'Keine Dateien erhalten.' });
+    const files = req.files?.files ?? [];
+    const posters = new Map((req.files?.posters ?? []).map((f) => [f.originalname, f]));
+    if (files.length === 0) {
+      posters.forEach((f) => deleteMediaFileIfLocal(`/media/${gallery?.media_folder}/${f.filename}`));
+      return res.status(400).json({ error: 'Keine Dateien erhalten.' });
+    }
 
     try {
       const maxOrderRow = db
@@ -347,12 +410,15 @@ adminGalleriesRouter.post('/galleries/:id/media-upload', (req, res) => {
         const file = files[idx];
         const isVideo = file.mimetype.startsWith('video/');
         const url = `/media/${gallery.media_folder}/${file.filename}`;
+        const poster = isVideo ? posters.get(`poster-${idx}.jpg`) : undefined;
+        if (poster) posters.delete(`poster-${idx}.jpg`);
+        const previewUrl = poster ? `/media/${gallery.media_folder}/${poster.filename}` : url;
         const id = crypto.randomUUID();
         insertStmt.run(
           id,
           gallery.id,
           file.originalname.replace(/\.[^/.]+$/, ''),
-          url,
+          previewUrl,
           url,
           maxOrderRow.max_order + idx + 1,
           isVideo ? 'video' : 'photo',
@@ -363,6 +429,8 @@ adminGalleriesRouter.post('/galleries/:id/media-upload', (req, res) => {
         photos.push(mapPhoto(db.prepare('SELECT * FROM gallery_photos WHERE id = ?').get(id)));
       }
 
+      // Any poster that didn't match a video (shouldn't happen) is an orphan.
+      posters.forEach((f) => deleteMediaFileIfLocal(`/media/${gallery.media_folder}/${f.filename}`));
       res.status(201).json({ inserted: photos.length, photos });
       generatePreviewsInBackground(previewJobs, destDir, gallery.media_folder).catch((bgErr) => {
         console.error('Hintergrund-Vorschau-Generierung fehlgeschlagen:', bgErr);
@@ -409,6 +477,72 @@ adminGalleriesRouter.post('/galleries/:id/photos', (req, res) => {
     new Date().toISOString(),
   );
   res.status(201).json(mapPhoto(db.prepare('SELECT * FROM gallery_photos WHERE id = ?').get(id)));
+});
+
+// Bulk reorder: the full list of this gallery's photo ids in their new
+// order (drag & drop in AdminPhotos.tsx) -- one request instead of one
+// update per moved photo. Ids not belonging to this gallery are ignored;
+// photos missing from the list keep their relative order after the rest.
+adminGalleriesRouter.put('/galleries/:id/photos/order', (req, res) => {
+  const gallery = getGalleryRow(req.params.id);
+  if (!gallery) return res.status(404).json({ error: 'not_found' });
+  const ids = Array.isArray(req.body?.photoIds) ? req.body.photoIds.filter((id) => typeof id === 'string') : [];
+  if (ids.length === 0) return res.status(400).json({ error: 'missing_photo_ids' });
+  const current = db
+    .prepare('SELECT id FROM gallery_photos WHERE gallery_id = ? ORDER BY sort_order ASC')
+    .all(gallery.id)
+    .map((r) => r.id);
+  const known = new Set(current);
+  const wanted = [...new Set(ids)].filter((id) => known.has(id));
+  const wantedSet = new Set(wanted);
+  const finalOrder = [...wanted, ...current.filter((id) => !wantedSet.has(id))];
+  const setOrder = db.prepare('UPDATE gallery_photos SET sort_order = ? WHERE id = ?');
+  db.exec('BEGIN');
+  try {
+    finalOrder.forEach((id, idx) => setOrder.run(idx + 1, id));
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+  res.json({ ok: true, photos: listPhotos(gallery.id) });
+});
+
+// "Nach Aufnahmezeit sortieren" (server/lib/captureTime.js).
+adminGalleriesRouter.post('/galleries/:id/photos/sort-by-capture-time', async (req, res) => {
+  const gallery = getGalleryRow(req.params.id);
+  if (!gallery) return res.status(404).json({ error: 'not_found' });
+  try {
+    const result = await sortGalleryByCaptureTime(gallery.id);
+    res.json({ ...result, photos: listPhotos(gallery.id) });
+  } catch (err) {
+    console.error('Sortieren nach Aufnahmezeit fehlgeschlagen:', err);
+    res.status(500).json({ error: 'Sortieren fehlgeschlagen.' });
+  }
+});
+
+// Sets a video's poster/preview image from a JPEG frame the admin's browser
+// grabbed from the video (src/lib/videoPoster.ts) -- for videos uploaded
+// before posters were generated automatically, or added via Drive/URL.
+adminGalleriesRouter.post('/galleries/:id/photos/:photoId/poster', (req, res) => {
+  const photo = db
+    .prepare('SELECT * FROM gallery_photos WHERE id = ? AND gallery_id = ?')
+    .get(req.params.photoId, req.params.id);
+  if (!photo) return res.status(404).json({ error: 'not_found' });
+  mediaUpload.single('poster')(req, res, (err) => {
+    if (err) return res.status(400).json({ error: err.message || 'Upload fehlgeschlagen.' });
+    if (!req.file || !req.file.mimetype.startsWith('image/')) {
+      return res.status(400).json({ error: 'Kein Bild erhalten.' });
+    }
+    const gallery = getGalleryRow(req.params.id);
+    const posterUrl = `/media/${gallery.media_folder}/${req.file.filename}`;
+    db.prepare('UPDATE gallery_photos SET preview_url = ? WHERE id = ?').run(posterUrl, photo.id);
+    // Drop a previous generated poster (but never the video file itself).
+    if (photo.preview_url !== photo.original_url && photo.preview_url !== photo.video_url) {
+      deleteMediaFileIfLocal(photo.preview_url);
+    }
+    res.json(mapPhoto(db.prepare('SELECT * FROM gallery_photos WHERE id = ?').get(photo.id)));
+  });
 });
 
 // Registered before the /:photoId route below so "watermark-all" isn't

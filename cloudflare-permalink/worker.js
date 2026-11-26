@@ -10,7 +10,10 @@
  * working unchanged.
  *
  * URL shape:  https://<your-worker>.workers.dev/g/<token>
- *   -> 302 redirect to  <CURRENT_BASE_URL>/#gallery/<token>
+ *   -> 302 redirect to  <CURRENT_BASE_URL>/g/<token>
+ *   (the app's own share-link path, which also serves that gallery's
+ *   link-preview tags -- older app versions only understood
+ *   /#gallery/<token>, which still works there too)
  *
  * Setup: see public/docs/permalink-setup.html in the main repo (also
  * reachable at /docs/permalink-setup.html on the running app) for the
@@ -40,7 +43,7 @@ export default {
     }
 
     const token = match[1];
-    const target = `${base}/#gallery/${token}`;
+    const target = `${base}/g/${token}`;
 
     // 302 (temporary), not 301: the target changes whenever the app moves,
     // and a 301 risks being cached by browsers past the point it's stale.

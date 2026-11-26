@@ -1,0 +1,243 @@
+// API tests (Node's built-in test runner, no extra dependencies):
+//   npm test
+// Each run uses a throwaway data directory, so it never touches data/.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'krause-gallery-test-'));
+process.env.DATA_DIR = dataDir;
+process.env.ADMIN_USERNAME = 'admin';
+process.env.ADMIN_PASSWORD = 'test-admin-pw';
+process.env.SESSION_SECRET = 'test-secret';
+process.env.TRUST_PROXY = 'true'; // lets tests pose as different IPs via X-Forwarded-For
+
+const { app } = await import('../server/app.js');
+const { loginLimiter, unlockLimiter } = await import('../server/lib/rateLimit.js');
+const { readExifDate } = await import('../server/lib/captureTime.js');
+
+let server;
+let base;
+let cookie = '';
+let ipCounter = 0;
+const freshIp = () => `203.0.113.${++ipCounter}`;
+
+async function api(method, url, { body, admin = false, ip = '198.51.100.1', raw = false } = {}) {
+  const res = await fetch(`${base}${url}`, {
+    method,
+    headers: {
+      'content-type': 'application/json',
+      'x-forwarded-for': ip,
+      ...(admin ? { cookie } : {}),
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (raw) return res;
+  const text = await res.text();
+  let json = null;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    /* not JSON */
+  }
+  return { status: res.status, json, text, headers: res.headers };
+}
+
+async function createGallery(overrides = {}) {
+  const res = await api('POST', '/api/admin/galleries', {
+    admin: true,
+    body: { name: 'Testgalerie', date: '2026-09-06', venue: 'Kassel', published: true, ...overrides },
+  });
+  assert.equal(res.status, 201);
+  return res.json;
+}
+
+async function addPhoto(galleryId, title) {
+  const res = await api('POST', `/api/admin/galleries/${galleryId}/photos`, {
+    admin: true,
+    body: { title, preview_url: `https://example.com/${title}.jpg`, original_url: `https://example.com/${title}.jpg` },
+  });
+  assert.equal(res.status, 201);
+  return res.json;
+}
+
+before(async () => {
+  server = app.listen(0);
+  await new Promise((r) => server.once('listening', r));
+  base = `http://127.0.0.1:${server.address().port}`;
+  const res = await api('POST', '/api/admin/login', {
+    raw: true,
+    body: { username: 'admin', password: 'test-admin-pw' },
+  });
+  assert.equal(res.status, 200);
+  cookie = res.headers.get('set-cookie').split(';')[0];
+});
+
+after(() => {
+  server.close();
+  fs.rmSync(dataDir, { recursive: true, force: true });
+});
+
+test('security headers are set', async () => {
+  const res = await api('GET', '/api/settings');
+  assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(res.headers.get('x-frame-options'), 'SAMEORIGIN');
+  assert.ok(res.headers.get('referrer-policy'));
+});
+
+test('admin routes require login', async () => {
+  const res = await api('GET', '/api/admin/galleries');
+  assert.equal(res.status, 401);
+});
+
+test('login is throttled after 10 failures per IP, other IPs unaffected', async () => {
+  loginLimiter.reset();
+  const ip = freshIp();
+  for (let i = 0; i < 10; i++) {
+    const res = await api('POST', '/api/admin/login', { ip, body: { username: 'admin', password: 'wrong' } });
+    assert.equal(res.status, 401);
+  }
+  const blocked = await api('POST', '/api/admin/login', { ip, body: { username: 'admin', password: 'test-admin-pw' } });
+  assert.equal(blocked.status, 429, 'even the right password is refused while blocked');
+  assert.ok(blocked.headers.get('retry-after'));
+  const other = await api('POST', '/api/admin/login', { ip: freshIp(), body: { username: 'admin', password: 'test-admin-pw' } });
+  assert.equal(other.status, 200);
+});
+
+test('gallery password unlock: wrong/right/master password and throttling', async () => {
+  unlockLimiter.reset();
+  const gallery = await createGallery({ name: 'Geschützt' });
+  await api('PUT', `/api/admin/galleries/${gallery.id}/password`, { admin: true, body: { password: 'kunde123' } });
+
+  assert.equal((await api('GET', `/api/galleries/${gallery.id}/photos`)).status, 401);
+  const ip = freshIp();
+  assert.equal((await api('POST', `/api/galleries/${gallery.id}/unlock`, { ip, body: { password: 'nope' } })).status, 401);
+  assert.equal((await api('POST', `/api/galleries/${gallery.id}/unlock`, { ip, body: { password: 'kunde123' } })).status, 200);
+  assert.equal(
+    (await api('POST', `/api/galleries/${gallery.id}/unlock`, { ip, body: { password: 'test-admin-pw' } })).status,
+    200,
+    'admin password works as master key',
+  );
+
+  const attacker = freshIp();
+  for (let i = 0; i < 20; i++) {
+    await api('POST', `/api/galleries/${gallery.id}/unlock`, { ip: attacker, body: { password: `guess${i}` } });
+  }
+  const blocked = await api('POST', `/api/galleries/${gallery.id}/unlock`, { ip: attacker, body: { password: 'kunde123' } });
+  assert.equal(blocked.status, 429);
+});
+
+test('public endpoints never leak the share password', async () => {
+  const gallery = await createGallery({ name: 'Leak-Check' });
+  await api('PUT', `/api/admin/galleries/${gallery.id}/password`, { admin: true, body: { password: 'secret!' } });
+  const list = await api('GET', '/api/galleries');
+  assert.ok(!list.text.includes('secret!'));
+  const admin = await api('GET', '/api/admin/galleries', { admin: true });
+  assert.ok(admin.text.includes('secret!'), 'admin can look it up');
+});
+
+test('drafts and unlisted galleries stay out of the public overview', async () => {
+  const draft = await createGallery({ name: 'Entwurf', published: false });
+  const unlisted = await createGallery({ name: 'Privat', unlisted: true });
+  const ids = (await api('GET', '/api/galleries')).json.map((g) => g.id);
+  assert.ok(!ids.includes(draft.id));
+  assert.ok(!ids.includes(unlisted.id));
+  assert.equal((await api('GET', `/api/galleries/${draft.id}/photos`)).status, 404);
+  assert.equal((await api('GET', `/api/galleries/${unlisted.id}/photos`)).status, 200);
+});
+
+test('expired galleries are gone publicly (410) but kept in the admin', async () => {
+  const gallery = await createGallery({ name: 'Abgelaufen', expires_at: '2020-01-01' });
+  const { token } = (await api('POST', `/api/admin/galleries/${gallery.id}/link`, { admin: true })).json;
+
+  assert.equal((await api('GET', `/api/gallery-links/${token}`)).status, 410);
+  assert.equal((await api('GET', `/api/galleries/${gallery.id}/photos`)).status, 410);
+  assert.ok(!(await api('GET', '/api/galleries')).json.some((g) => g.id === gallery.id));
+  assert.ok((await api('GET', '/api/admin/galleries', { admin: true })).json.some((g) => g.id === gallery.id));
+
+  const future = await api('PUT', `/api/admin/galleries/${gallery.id}`, { admin: true, body: { expires_at: '2999-12-31' } });
+  assert.equal(future.json.expires_at, '2999-12-31');
+  assert.equal((await api('GET', `/api/gallery-links/${token}`)).status, 200);
+
+  assert.equal(
+    (await api('PUT', `/api/admin/galleries/${gallery.id}`, { admin: true, body: { expires_at: 'morgen' } })).status,
+    400,
+  );
+  const cleared = await api('PUT', `/api/admin/galleries/${gallery.id}`, { admin: true, body: { expires_at: null } });
+  assert.equal(cleared.json.expires_at, null);
+});
+
+test('bulk reorder puts photos in the given order', async () => {
+  const gallery = await createGallery({ name: 'Sortierung' });
+  const a = await addPhoto(gallery.id, 'a');
+  const b = await addPhoto(gallery.id, 'b');
+  const c = await addPhoto(gallery.id, 'c');
+  const res = await api('PUT', `/api/admin/galleries/${gallery.id}/photos/order`, {
+    admin: true,
+    body: { photoIds: [c.id, a.id, 'not-in-this-gallery'] },
+  });
+  assert.equal(res.status, 200);
+  assert.deepEqual(
+    res.json.photos.map((p) => p.title),
+    ['c', 'a', 'b'],
+    'unknown ids ignored, unlisted photos keep their order at the end',
+  );
+});
+
+test('favorites can be sent to the activity feed, titles resolved server-side', async () => {
+  const gallery = await createGallery({ name: 'Favoriten-Galerie' });
+  const p1 = await addPhoto(gallery.id, 'IMG_0001');
+  const p2 = await addPhoto(gallery.id, 'IMG_0002');
+  const other = await createGallery({ name: 'Andere' });
+  const foreign = await addPhoto(other.id, 'FREMD');
+
+  const res = await api('POST', '/api/activity/favorites', {
+    ip: freshIp(),
+    body: {
+      name: 'Anna',
+      message: 'Bitte als Abzug',
+      items: [{ gallery_id: gallery.id, photo_ids: [p2.id, p1.id, foreign.id] }],
+    },
+  });
+  assert.equal(res.status, 201);
+  assert.equal(res.json.photos, 2, 'a photo from another gallery is not accepted');
+
+  const feed = (await api('GET', '/api/admin/activity', { admin: true })).json;
+  const entry = feed.find((e) => e.type === 'favorites' && e.gallery_id === gallery.id);
+  assert.ok(entry);
+  assert.deepEqual(JSON.parse(entry.detail), { name: 'Anna', message: 'Bitte als Abzug', photos: ['IMG_0001', 'IMG_0002'] });
+
+  const empty = await api('POST', '/api/activity/favorites', { ip: freshIp(), body: { items: [] } });
+  assert.equal(empty.status, 400);
+});
+
+test('EXIF capture time is read from a JPEG', () => {
+  // Minimal JPEG: SOI + APP1(Exif, little-endian TIFF, IFD0 -> ExifIFD with DateTimeOriginal).
+  const date = Buffer.from('2026:09:06 21:14:03\0', 'latin1'); // 20 bytes
+  const tiff = Buffer.alloc(8 + 18 + 18 + date.length);
+  tiff.write('II', 0, 'latin1');
+  tiff.writeUInt16LE(42, 2);
+  tiff.writeUInt32LE(8, 4); // IFD0 at 8
+  tiff.writeUInt16LE(1, 8); // 1 entry
+  tiff.writeUInt16LE(0x8769, 10); // ExifIFD pointer
+  tiff.writeUInt16LE(4, 12);
+  tiff.writeUInt32LE(1, 14);
+  tiff.writeUInt32LE(26, 18); // Exif IFD at 26
+  tiff.writeUInt32LE(0, 22);
+  tiff.writeUInt16LE(1, 26);
+  tiff.writeUInt16LE(0x9003, 28); // DateTimeOriginal
+  tiff.writeUInt16LE(2, 30); // ASCII
+  tiff.writeUInt32LE(date.length, 32);
+  tiff.writeUInt32LE(44, 36); // value offset
+  tiff.writeUInt32LE(0, 40);
+  date.copy(tiff, 44);
+  const app1 = Buffer.concat([Buffer.from('Exif\0\0', 'latin1'), tiff]);
+  const header = Buffer.from([0xff, 0xe1, 0, 0]);
+  header.writeUInt16BE(app1.length + 2, 2);
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8]), header, app1, Buffer.from([0xff, 0xd9])]);
+
+  assert.equal(readExifDate(jpeg), '2026-09-06T21:14:03');
+  assert.equal(readExifDate(Buffer.from('not a jpeg')), null);
+});

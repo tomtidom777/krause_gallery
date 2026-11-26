@@ -51,3 +51,20 @@ body {
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(255, 255, 255, 0.2);
 }
+
+/* ProtectedImage.tsx -- blocks the mobile long-press "save image" menu (and
+   desktop right-click/drag) on watermarked photos. The <img> never receives
+   pointer events itself; a transparent shield div on top catches them. */
+.protected-img {
+  pointer-events: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.protected-img-shield {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}

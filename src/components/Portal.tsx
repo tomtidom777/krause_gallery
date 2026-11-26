@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Lock, Heart, Menu, X, ArrowRight, Instagram, Mail, Phone, MapPin, MessageCircle } from 'lucide-react';
-import { galleriesApi, siteSettingsApi, portfolioApi } from '@/lib/api';
+import { ApiError, galleriesApi, siteSettingsApi, portfolioApi } from '@/lib/api';
 import type { Gallery, SiteSettings } from '@/lib/api';
 import { formatDate } from '@/lib/format';
 import { GalleryView } from '@/components/GalleryView';
@@ -36,6 +36,7 @@ export function Portal({
   const [siteSettings, setSiteSettings] = useState<SiteSettings | null>(null);
   const [directGallery, setDirectGallery] = useState<Gallery | null>(null);
   const [directLoading, setDirectLoading] = useState(false);
+  const [directExpired, setDirectExpired] = useState(false);
 
   const fetchGalleries = async () => {
     setLoading(true);
@@ -58,10 +59,14 @@ export function Portal({
       return;
     }
     setDirectLoading(true);
+    setDirectExpired(false);
     galleriesApi
       .byShareToken(galleryToken)
       .then((g) => setDirectGallery(g))
-      .catch(() => setDirectGallery(null))
+      .catch((err) => {
+        setDirectGallery(null);
+        setDirectExpired(err instanceof ApiError && err.status === 410);
+      })
       .finally(() => setDirectLoading(false));
   }, [route, galleryToken]);
 
@@ -168,8 +173,14 @@ export function Portal({
             ) : (
               <section className="min-h-[80vh] flex items-center justify-center px-6">
                 <div className="text-center">
-                  <h2 className="text-2xl font-light mb-2">Galerie nicht gefunden</h2>
-                  <p className="text-stone-400 text-sm mb-6">Dieser Link ist nicht mehr gültig.</p>
+                  <h2 className="text-2xl font-light mb-2">
+                    {directExpired ? 'Galerie abgelaufen' : 'Galerie nicht gefunden'}
+                  </h2>
+                  <p className="text-stone-400 text-sm mb-6 max-w-sm mx-auto">
+                    {directExpired
+                      ? 'Diese Galerie ist nicht mehr online. Falls du die Fotos noch brauchst, melde dich gern über die Kontakt-Seite.'
+                      : 'Dieser Link ist nicht mehr gültig.'}
+                  </p>
                   <button
                     onClick={() => navigate('galleries')}
                     className="text-stone-200 hover:text-white text-sm underline"

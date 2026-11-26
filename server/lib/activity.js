@@ -8,7 +8,7 @@ const MAX_NAME_LEN = 200;
 // audit trail -- keep the table from growing forever.
 const KEEP_ROWS = 500;
 
-export function logActivity(type, { galleryId = null, galleryName = '', detail = '' } = {}) {
+export function logActivity(type, { galleryId = null, galleryName = '', detail = '', maxDetailLen = MAX_DETAIL_LEN } = {}) {
   db.prepare(
     `INSERT INTO activity_log (id, type, gallery_id, gallery_name, detail, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
   ).run(
@@ -16,7 +16,7 @@ export function logActivity(type, { galleryId = null, galleryName = '', detail =
     type,
     galleryId,
     String(galleryName).slice(0, MAX_NAME_LEN),
-    String(detail).slice(0, MAX_DETAIL_LEN),
+    String(detail).slice(0, maxDetailLen),
     new Date().toISOString(),
   );
   db.prepare(

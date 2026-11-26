@@ -19,6 +19,9 @@ CREATE TABLE IF NOT EXISTS galleries (
   -- display cover instead (see first_photo_url in galleries.js's
   -- GALLERY_SELECT / ADMIN_GALLERY_SELECT).
   auto_cover_banner INTEGER NOT NULL DEFAULT 1,
+  -- Optional "gültig bis" date (YYYY-MM-DD, inclusive, Europe/Berlin). Past
+  -- it, the gallery is gone from every public endpoint (410 "expired").
+  expires_at TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
@@ -47,6 +50,9 @@ CREATE TABLE IF NOT EXISTS gallery_photos (
   watermark_enabled INTEGER NOT NULL DEFAULT 0,
   drive_file_id TEXT,
   drive_folder_ref_id TEXT REFERENCES gallery_drive_folders(id) ON DELETE SET NULL,
+  -- Capture time (EXIF DateTimeOriginal / Drive imageMediaMetadata.time),
+  -- filled lazily by "Nach Aufnahmezeit sortieren" (server/lib/captureTime.js).
+  taken_at TEXT,
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_gallery_photos_gallery ON gallery_photos(gallery_id);

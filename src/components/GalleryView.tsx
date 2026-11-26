@@ -1,18 +1,31 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeft, Lock, X, ChevronLeft, ChevronRight, Heart, Download, Check, Video, Loader2, Info, Maximize2 } from 'lucide-react';
-import { activityApi, galleriesApi, siteSettingsApi } from '@/lib/api';
+import { ApiError, activityApi, galleriesApi, siteSettingsApi } from '@/lib/api';
 import type { Gallery, GalleryPhoto, SiteSettings } from '@/lib/api';
 import { formatDate } from '@/lib/format';
 import { toggleFavorite, isFavorite, type FavoriteEntry } from '@/lib/favorites';
 import { downloadFilesAsZip } from '@/lib/downloads';
 import { WatermarkOverlay } from '@/components/WatermarkOverlay';
+import { ProtectedImage } from '@/components/ProtectedImage';
 import { isWatermarkConfigured } from '@/lib/watermark';
+
+// A video whose preview_url is just the video file itself has no real
+// poster image -- passing that as `poster` renders a black box. Without
+// one, let the browser show the video's own early frame instead
+// (preload metadata + a #t= media fragment).
+function videoSourceProps(photo: GalleryPhoto) {
+  const src = photo.video_url ?? photo.original_url;
+  const hasPoster = photo.preview_url && photo.preview_url !== src && photo.preview_url !== photo.original_url;
+  return hasPoster
+    ? { src, poster: photo.preview_url, preload: 'metadata' as const }
+    : { src: `${src}#t=0.5`, preload: 'metadata' as const };
+}
 
 export function GalleryView({ gallery, onBack }: { gallery: Gallery; onBack: () => void }) {
   const isProtected = gallery.protected;
   const [unlocked, setUnlocked] = useState(false);
   const [passwordInput, setPasswordInput] = useState('');
-  const [passwordError, setPasswordError] = useState(false);
+  const [passwordError, setPasswordError] = useState<string | false>(false);
   const [checking, setChecking] = useState(false);
   const [photos, setPhotos] = useState<GalleryPhoto[]>([]);
   const [loadingPhotos, setLoadingPhotos] = useState(true);
@@ -49,8 +62,12 @@ export function GalleryView({ gallery, onBack }: { gallery: Gallery; onBack: () 
       setPhotos(photos);
       setLoadingPhotos(false);
       setUnlocked(true);
-    } catch {
-      setPasswordError(true);
+    } catch (err) {
+      setPasswordError(
+        err instanceof ApiError && err.status === 429
+          ? err.message
+          : 'Passwort falsch. Bitte versuche es erneut.',
+      );
     }
     setChecking(false);
   };
@@ -136,7 +153,7 @@ export function GalleryView({ gallery, onBack }: { gallery: Gallery; onBack: () 
                 className="w-full bg-transparent border border-white/15 rounded-lg px-4 py-3 text-center text-lg tracking-widest focus:border-amber-400/50 focus:outline-none transition-colors"
               />
               {passwordError && (
-                <p className="text-red-400 text-sm">Passwort falsch. Bitte versuche es erneut.</p>
+                <p className="text-red-400 text-sm">{passwordError}</p>
               )}
               <button
                 type="submit"
@@ -274,19 +291,17 @@ export function GalleryView({ gallery, onBack }: { gallery: Gallery; onBack: () 
                 <div key={photo.id} className="break-inside-avoid relative group rounded-lg overflow-hidden">
                   {photo.media_type === 'video' && photo.video_url ? (
                     <video
-                      src={photo.video_url}
-                      poster={photo.preview_url}
+                      {...videoSourceProps(photo)}
                       controls
                       className="w-full object-cover transition-transform duration-500 group-hover:scale-[1.02]"
                     />
                   ) : (
-                    <img
+                    <ProtectedImage
+                      protect={marked}
                       src={photo.preview_url}
                       alt={photo.title}
                       loading="lazy"
                       onClick={() => setLightboxIndex(idx)}
-                      onContextMenu={marked ? (e) => e.preventDefault() : undefined}
-                      draggable={!marked}
                       className="w-full cursor-zoom-in object-cover transition-transform duration-500 group-hover:scale-[1.02]"
                     />
                   )}
@@ -465,8 +480,7 @@ function Lightbox({
 
       {photo.media_type === 'video' && photo.video_url ? (
         <video
-          src={photo.video_url}
-          poster={photo.preview_url}
+          {...videoSourceProps(photo)}
           controls
           autoPlay
           className="max-h-[85vh] max-w-[90vw] object-contain"
@@ -474,15 +488,14 @@ function Lightbox({
         />
       ) : (
         <div className="relative inline-block max-h-[85vh] max-w-[90vw]" onClick={(e) => e.stopPropagation()}>
-          <img
+          <ProtectedImage
+            protect={photoWatermarked}
             src={fullQuality ? photo.original_url : photo.preview_url}
             alt={photo.title}
             onLoad={() => {
               setFullQualityLoading(false);
               if (fullQuality) setFullQualityDone(true);
             }}
-            onContextMenu={photoWatermarked ? (e) => e.preventDefault() : undefined}
-            draggable={!photoWatermarked}
             className="block max-h-[85vh] max-w-[90vw] object-contain"
           />
           {photoWatermarked && siteSettings && <WatermarkOverlay settings={siteSettings} />}

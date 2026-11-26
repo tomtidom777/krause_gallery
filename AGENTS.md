@@ -9,6 +9,11 @@
   native module to compile — no Python/C++ build tools needed on any platform.
 - Static, env-based admin login (no user table/signup — see "Admin login" below)
 - Path alias `@/` → `src/`
+- Tests: `npm test` (Node's built-in `node:test`, no extra dependencies) —
+  API tests in `test/api.test.js` against the real Express app
+  (`server/app.js`, split from `server/index.js` so tests can import it
+  without binding a port or starting the Drive auto-sync), each run on a
+  throwaway temp data directory.
 
 ## Running locally (without Docker)
 ```
@@ -649,6 +654,95 @@ at the time (e.g. testing that a password they just set actually works) —
 only unlocking via the admin-master-password shortcut (above, "Gallery
 visibility") is excluded, since that one specifically can never represent
 a real visitor's experience.
+
+## Security: brute-force protection and headers
+Both password checks are throttled per client IP (`server/lib/rateLimit.js`,
+in-memory, reset on restart): the admin login (10 failures / 15 min) and a
+gallery's password unlock (20 failures / 15 min, shared across all galleries,
+since the admin password works there as a master key and the unlock form
+would otherwise have been an unthrottled way to guess it). Only failed
+attempts count; while blocked, even the correct password gets a 429 with
+`Retry-After`, and a success clears the counter. Needs the real client IP,
+so `server/app.js` sets Express's `trust proxy` — by default trusting only
+private/local hops (Docker, same host, Tailscale `100.64.0.0/10`) so a
+visitor can't spoof `X-Forwarded-For`; override with `TRUST_PROXY` (`true`,
+a hop count, or an IP/CIDR list) if the reverse proxy reaches the app from
+a public IP. Every response also gets `X-Content-Type-Options`,
+`X-Frame-Options: SAMEORIGIN`, `Referrer-Policy` and `Permissions-Policy`.
+No CSP on purpose — the admin's Google Picker loads scripts/iframes from
+several Google origins.
+
+## Protecting watermarked photos from "save image"
+Watermarked photos (grid, lightbox, portfolio, favorites) render through
+`ProtectedImage` (`src/components/ProtectedImage.tsx`): the `<img>` gets
+`pointer-events: none` + `-webkit-touch-callout: none` (`.protected-img` in
+`index.css`) and a transparent shield `<div>` sits on top, so a mobile
+long-press or a desktop right-click lands on a plain div with no image to
+offer a save menu for. A plain `onContextMenu` preventDefault (the earlier
+approach) never covered iOS Safari's long-press "Bild sichern" menu, which
+ignores it. Clicks still work through the shield's own `onClick` (opens the
+lightbox). Non-watermarked photos are deliberately left alone — they have a
+download button anyway. Still only a deterrent, like the watermark itself.
+
+## Link previews and SEO
+Gallery share links are `/g/<token>` (both the plain link and the
+Cloudflare permalink Worker, which now redirects there instead of to
+`/#gallery/<token>`). The server renders `index.html` for that path with the
+gallery's own title, date/venue/description and cover as Open Graph/Twitter
+tags (`server/lib/pageMeta.js`) — that's what WhatsApp, iMessage, Instagram
+DMs etc. show as the preview card, since those crawlers never run JS and the
+part after `#` never reaches the server. `src/main.tsx` then rewrites the URL
+to `/#gallery/<token>` client-side (`history.replaceState`, no reload).
+Old `/#gallery/<token>` links keep working. `/g/` pages carry `noindex`
+(meta + `X-Robots-Tag`) so private client galleries stay out of search
+engines; every other page gets site-wide tags (site title, homepage
+tagline, logo). `index.html` is therefore never served as a raw static file
+(`express.static(..., { index: false })`). `public/robots.txt` only blocks
+`/api/admin/` — `/g/` must stay crawlable for the preview cards.
+
+## Gallery expiry ("Verfügbar bis")
+Optional per gallery (`galleries.expires_at`, `YYYY-MM-DD`, inclusive, in
+`SITE_TIMEZONE`, default `Europe/Berlin`), set in the gallery dialog. Past
+it, the gallery disappears from every public endpoint (`410 expired`,
+`publicUnavailableReason()` in `server/routes/galleries.js`) and the share
+link shows "Galerie abgelaufen" — but nothing is deleted; extending or
+clearing the date brings it straight back. The admin list shows a
+"bis …"/"Abgelaufen" badge.
+
+## Photo order: drag & drop, capture time
+`AdminPhotos.tsx` rows are draggable (HTML5 drag & drop, desktop; the
+arrow buttons remain for touch) and every reorder is saved in one request
+(`PUT /admin/galleries/:id/photos/order` with the full id list) instead of
+one update per swapped pair. "Nach Aufnahmezeit sortieren"
+(`POST .../photos/sort-by-capture-time`, `server/lib/captureTime.js`) reads
+EXIF `DateTimeOriginal` from PC-uploaded JPEGs (small hand-rolled reader, no
+dependency) or Drive's `imageMediaMetadata.time` (else `createdTime`),
+caches it in `gallery_photos.taken_at`, and rewrites `sort_order`; photos
+without a capture time keep their relative order at the end.
+
+## Video posters
+The server has no ffmpeg (same no-native-tooling constraint as `jimp`), so
+video stills are grabbed in the admin's own browser
+(`src/lib/videoPoster.ts`, `<video>` + `<canvas>`, ~1 s in): automatically
+for every video in a PC upload (sent alongside as `posters` files named
+`poster-<i>.jpg`, `i` = the video's index in `files`, used as its
+`preview_url`), and on demand for older/Drive/URL videos via "Video-
+Vorschaubilder erzeugen" (`POST .../photos/:photoId/poster`). A video still
+without a poster (`preview_url` == its own file) is rendered without a
+`poster` attribute and with a `#t=0.5` media fragment, so browsers show an
+early frame instead of a black box.
+
+## Sending favorites to the photographer
+The favorites panel (`FavoritesView.tsx`) has "Auswahl senden": optional
+name + message, then `POST /api/activity/favorites` logs one `favorites`
+activity entry per gallery (detail = JSON `{ name, message, photos[] }`,
+photo titles looked up server-side from the ids — a photo id from another
+gallery is ignored). Throttled to 10 sends per IP per hour. Shown in Admin →
+Aktivität with a "Dateinamen kopieren" button (one per line, e.g. for a
+Lightroom filter). Name/message are the only personal data this feature
+stores, voluntary and typed by the visitor — the seeded
+Datenschutzerklärung (section 6) mentions it for new installs; an existing
+install's text has to be updated by hand.
 
 ## Notes
 - The app uses hash-based routing (`#admin`, `#portfolio`, `#galleries`, `#about`).

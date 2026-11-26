@@ -338,7 +338,7 @@ function GalleryRow({
   const shareUrl = gallery.share_token
     ? permalinkBaseUrl
       ? `${permalinkBaseUrl.replace(/\/+$/, '')}/g/${gallery.share_token}`
-      : `${window.location.origin}${window.location.pathname}#gallery/${gallery.share_token}`
+      : `${window.location.origin}/g/${gallery.share_token}`
     : '';
 
   const copyLink = () => {
@@ -371,6 +371,20 @@ function GalleryRow({
               >
                 <Lock className="w-3.5 h-3.5 text-amber-400 hover:text-amber-300 transition-colors" />
               </button>
+            )}
+            {gallery.expires_at && (
+              <span
+                title={`Verfügbar bis ${formatDate(gallery.expires_at)}`}
+                className={`text-[10px] px-1.5 py-0.5 rounded-full flex-shrink-0 ${
+                  gallery.expires_at < new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Berlin' })
+                    ? 'bg-red-500/10 text-red-400'
+                    : 'bg-white/5 text-stone-400'
+                }`}
+              >
+                {gallery.expires_at < new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Berlin' })
+                  ? 'Abgelaufen'
+                  : `bis ${formatDate(gallery.expires_at)}`}
+              </span>
             )}
             {gallery.unlisted && (
               <span title="Privat geteilt — nicht in der Übersicht">
