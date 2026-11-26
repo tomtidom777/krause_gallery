@@ -162,7 +162,7 @@ export type SiteSettings = {
 
 export type ActivityEvent = {
   id: string;
-  type: 'download' | 'gallery_unlock' | 'favorites';
+  type: 'download' | 'gallery_unlock';
   gallery_id: string | null;
   gallery_name: string;
   detail: string;
@@ -358,11 +358,6 @@ export const activityApi = {
   // callers so a logging hiccup never blocks the download itself.
   logDownload: (payload: { gallery_id?: string | null; gallery_name: string; detail: string }) =>
     post<{ ok: true }>('/activity/downloads', payload),
-  sendFavorites: (payload: {
-    name: string;
-    message: string;
-    items: { gallery_id: string; photo_ids: string[] }[];
-  }) => post<{ ok: true; galleries: number; photos: number }>('/activity/favorites', payload),
 };
 
 export const adminActivityApi = {

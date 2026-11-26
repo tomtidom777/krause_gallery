@@ -732,18 +732,6 @@ without a poster (`preview_url` == its own file) is rendered without a
 `poster` attribute and with a `#t=0.5` media fragment, so browsers show an
 early frame instead of a black box.
 
-## Sending favorites to the photographer
-The favorites panel (`FavoritesView.tsx`) has "Auswahl senden": optional
-name + message, then `POST /api/activity/favorites` logs one `favorites`
-activity entry per gallery (detail = JSON `{ name, message, photos[] }`,
-photo titles looked up server-side from the ids — a photo id from another
-gallery is ignored). Throttled to 10 sends per IP per hour. Shown in Admin →
-Aktivität with a "Dateinamen kopieren" button (one per line, e.g. for a
-Lightroom filter). Name/message are the only personal data this feature
-stores, voluntary and typed by the visitor — the seeded
-Datenschutzerklärung (section 6) mentions it for new installs; an existing
-install's text has to be updated by hand.
-
 ## Notes
 - The app uses hash-based routing (`#admin`, `#portfolio`, `#galleries`, `#about`).
 - Backend routes live in `server/routes/`; the frontend talks to them through

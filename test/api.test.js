@@ -186,33 +186,6 @@ test('bulk reorder puts photos in the given order', async () => {
   );
 });
 
-test('favorites can be sent to the activity feed, titles resolved server-side', async () => {
-  const gallery = await createGallery({ name: 'Favoriten-Galerie' });
-  const p1 = await addPhoto(gallery.id, 'IMG_0001');
-  const p2 = await addPhoto(gallery.id, 'IMG_0002');
-  const other = await createGallery({ name: 'Andere' });
-  const foreign = await addPhoto(other.id, 'FREMD');
-
-  const res = await api('POST', '/api/activity/favorites', {
-    ip: freshIp(),
-    body: {
-      name: 'Anna',
-      message: 'Bitte als Abzug',
-      items: [{ gallery_id: gallery.id, photo_ids: [p2.id, p1.id, foreign.id] }],
-    },
-  });
-  assert.equal(res.status, 201);
-  assert.equal(res.json.photos, 2, 'a photo from another gallery is not accepted');
-
-  const feed = (await api('GET', '/api/admin/activity', { admin: true })).json;
-  const entry = feed.find((e) => e.type === 'favorites' && e.gallery_id === gallery.id);
-  assert.ok(entry);
-  assert.deepEqual(JSON.parse(entry.detail), { name: 'Anna', message: 'Bitte als Abzug', photos: ['IMG_0001', 'IMG_0002'] });
-
-  const empty = await api('POST', '/api/activity/favorites', { ip: freshIp(), body: { items: [] } });
-  assert.equal(empty.status, 400);
-});
-
 test('EXIF capture time is read from a JPEG', () => {
   // Minimal JPEG: SOI + APP1(Exif, little-endian TIFF, IFD0 -> ExifIFD with DateTimeOriginal).
   const date = Buffer.from('2026:09:06 21:14:03\0', 'latin1'); // 20 bytes

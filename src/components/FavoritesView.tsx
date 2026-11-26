@@ -1,6 +1,6 @@
 import { ProtectedImage } from '@/components/ProtectedImage';
 import { useState } from 'react';
-import { X, Download, Trash2, Heart, Lock, Send, Check } from 'lucide-react';
+import { X, Download, Trash2, Heart, Lock } from 'lucide-react';
 import { loadFavorites, saveFavorites, type FavoriteEntry } from '@/lib/favorites';
 import { activityApi } from '@/lib/api';
 import { downloadFilesAsZip } from '@/lib/downloads';
@@ -14,34 +14,6 @@ export function FavoritesView({ onClose }: { onClose: () => void }) {
     stage: 'fetching' | 'zipping';
   }>({ done: 0, total: 0, stage: 'fetching' });
   const watermarkedCount = favorites.filter((f) => f.watermarked).length;
-  const [showSend, setShowSend] = useState(false);
-  const [senderName, setSenderName] = useState('');
-  const [senderMessage, setSenderMessage] = useState('');
-  const [sending, setSending] = useState(false);
-  const [sendResult, setSendResult] = useState<{ ok: boolean; text: string } | null>(null);
-
-  // Sends the favorites (grouped per gallery) to the photographer's activity
-  // feed -- e.g. a client picking shots for editing or prints.
-  const sendSelection = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSending(true);
-    setSendResult(null);
-    const byGallery = new Map<string, string[]>();
-    favorites.forEach((f) => byGallery.set(f.galleryId, [...(byGallery.get(f.galleryId) ?? []), f.photoId]));
-    try {
-      const result = await activityApi.sendFavorites({
-        name: senderName,
-        message: senderMessage,
-        items: Array.from(byGallery, ([gallery_id, photo_ids]) => ({ gallery_id, photo_ids })),
-      });
-      setSendResult({ ok: true, text: `Danke! ${result.photos} Foto(s) wurden übermittelt.` });
-      setShowSend(false);
-    } catch (err) {
-      setSendResult({ ok: false, text: err instanceof Error ? err.message : 'Senden fehlgeschlagen.' });
-    }
-    setSending(false);
-  };
-
   const remove = (photoId: string) => {
     const next = favorites.filter((f) => f.photoId !== photoId);
     saveFavorites(next);
@@ -111,70 +83,6 @@ export function FavoritesView({ onClose }: { onClose: () => void }) {
         )}
 
         <div className="p-6">
-          {favorites.length > 0 && (
-            <div className="mb-6 bg-white/[0.02] border border-white/10 rounded-lg p-4">
-              {showSend ? (
-                <form onSubmit={sendSelection} className="space-y-3">
-                  <p className="text-sm text-stone-200">Auswahl an den Fotografen senden</p>
-                  <input
-                    value={senderName}
-                    onChange={(e) => setSenderName(e.target.value)}
-                    placeholder="Dein Name (optional)"
-                    maxLength={100}
-                    className="modal-input text-sm"
-                  />
-                  <textarea
-                    value={senderMessage}
-                    onChange={(e) => setSenderMessage(e.target.value)}
-                    placeholder="Nachricht, z. B. „Bitte diese als Abzug“ (optional)"
-                    maxLength={1000}
-                    rows={2}
-                    className="modal-input text-sm resize-none"
-                  />
-                  <p className="text-[11px] text-stone-500 leading-relaxed">
-                    Übermittelt werden nur die Dateinamen deiner {favorites.length} Favoriten sowie Name und
-                    Nachricht, falls angegeben — freiwillig und nur zur Bearbeitung deiner Auswahl.
-                  </p>
-                  <div className="flex items-center gap-3">
-                    <button
-                      type="submit"
-                      disabled={sending}
-                      className="flex items-center gap-1.5 bg-stone-100 text-stone-900 text-xs font-medium px-3 py-2 rounded-md hover:bg-white transition-colors disabled:opacity-50"
-                    >
-                      <Send className="w-3.5 h-3.5" /> {sending ? 'Sendet …' : 'Senden'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setShowSend(false)}
-                      className="text-xs text-stone-400 hover:text-stone-200"
-                    >
-                      Abbrechen
-                    </button>
-                  </div>
-                </form>
-              ) : (
-                <div className="flex items-center justify-between gap-3 flex-wrap">
-                  <p className="text-xs text-stone-400">
-                    Fertig ausgesucht? Schick deine Favoriten direkt an den Fotografen.
-                  </p>
-                  <button
-                    onClick={() => {
-                      setShowSend(true);
-                      setSendResult(null);
-                    }}
-                    className="flex items-center gap-1.5 text-xs border border-white/15 text-stone-200 px-3 py-2 rounded-md hover:bg-white/5 transition-colors"
-                  >
-                    <Send className="w-3.5 h-3.5" /> Auswahl senden
-                  </button>
-                </div>
-              )}
-              {sendResult && (
-                <p className={`text-xs mt-3 flex items-center gap-1.5 ${sendResult.ok ? 'text-emerald-400' : 'text-red-400'}`}>
-                  {sendResult.ok && <Check className="w-3.5 h-3.5" />} {sendResult.text}
-                </p>
-              )}
-            </div>
-          )}
           {favorites.length === 0 ? (
             <p className="text-stone-500 text-sm text-center py-12">
               Du hast noch keine Favoriten markiert. Klicke auf das Herz-Symbol in einer Galerie, um Fotos zu speichern.
