@@ -129,13 +129,36 @@ test('gallery password unlock: wrong/right/master password and throttling', asyn
   assert.equal(blocked.status, 429);
 });
 
-test('public endpoints never leak the share password', async () => {
-  const gallery = await createGallery({ name: 'Leak-Check' });
-  await api('PUT', `/api/admin/galleries/${gallery.id}/password`, { admin: true, body: { password: 'secret!' } });
-  const list = await api('GET', '/api/galleries');
-  assert.ok(!list.text.includes('secret!'));
+test('no password ever reaches a visitor (only the logged-in admin)', async () => {
+  unlockLimiter.reset();
+  const listed = await createGallery({ name: 'Leak-Check' });
+  const unlisted = await createGallery({ name: 'Leak-Check privat', unlisted: true });
+  const pages = [];
+  for (const gallery of [listed, unlisted]) {
+    await api('PUT', `/api/admin/galleries/${gallery.id}/password`, { admin: true, body: { password: 'GEHEIM-abc123' } });
+    const { token } = (await api('POST', `/api/admin/galleries/${gallery.id}/link`, { admin: true })).json;
+    pages.push(
+      `/api/gallery-links/${token}`,
+      `/g/${token}`,
+      `/api/galleries/${gallery.id}/photos`,
+    );
+    const ip = freshIp();
+    for (const password of ['falsch', 'GEHEIM-abc123', 'test-admin-pw']) {
+      const res = await api('POST', `/api/galleries/${gallery.id}/unlock`, { ip, body: { password } });
+      assert.ok(!res.text.includes('GEHEIM-abc123') && !res.text.includes('test-admin-pw'), `unlock response (${password})`);
+    }
+  }
+  pages.push('/', '/api/galleries', '/api/site-settings', '/api/portfolio', '/robots.txt');
+  for (const url of pages) {
+    const res = await api('GET', url);
+    assert.ok(!res.text.includes('GEHEIM-abc123'), `share password leaked on ${url}`);
+    assert.ok(!res.text.includes('test-admin-pw'), `admin password leaked on ${url}`);
+    for (const g of [res.json].flat().filter((x) => x && typeof x === 'object' && 'password' in x)) {
+      assert.equal(g.password, null, `password field not null on ${url}`);
+    }
+  }
   const admin = await api('GET', '/api/admin/galleries', { admin: true });
-  assert.ok(admin.text.includes('secret!'), 'admin can look it up');
+  assert.ok(admin.text.includes('GEHEIM-abc123'), 'the logged-in admin can still look it up');
 });
 
 test('drafts and unlisted galleries stay out of the public overview', async () => {

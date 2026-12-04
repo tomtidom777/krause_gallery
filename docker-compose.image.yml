@@ -13,6 +13,9 @@ services:
     # pushed); pin an exact version in .env instead if you want deploys to
     # be explicit rather than automatic, e.g.:
     #   GALLERY_IMAGE=100.68.13.43:5000/krause-gallery:0.1.0
+    # Or use the image GitHub Actions publishes automatically on every push
+    # to main (.github/workflows/docker-publish.yml) -- no local build needed:
+    #   GALLERY_IMAGE=ghcr.io/tomtidom777/krause-gallery:latest
     image: ${GALLERY_IMAGE:-100.68.13.43:5000/krause-gallery:latest}
     container_name: krause-gallery
     restart: unless-stopped

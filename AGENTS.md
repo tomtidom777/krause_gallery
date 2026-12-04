@@ -71,6 +71,20 @@ rebuilds.
   docker compose -f docker-compose.image.yml up -d`) — defaults to always
   pulling `:latest`, or pin an exact version via `GALLERY_IMAGE` in the
   server's `.env`.
+- **GitHub Container Registry (automatic)** — `.github/workflows/docker-publish.yml`
+  builds and pushes `ghcr.io/tomtidom777/krause-gallery:latest` (plus a
+  `sha-<commit>` tag for pinning/rollback) on every push to `main`, i.e.
+  every merged PR, and on demand from the Actions tab. Typecheck, build and
+  `npm test` run first — a failing test pushes nothing. Only `main` ever
+  becomes `:latest`, so a work-in-progress branch can't reach a server that
+  follows `:latest`. Use it on the server via
+  `GALLERY_IMAGE=ghcr.io/tomtidom777/krause-gallery:latest` with
+  `docker-compose.image.yml` (and Watchtower below) instead of building or
+  running `docker_push.bat` locally. The package is private by default:
+  either set it to public (GitHub → Packages → krause-gallery → Package
+  settings → Change visibility) or `docker login ghcr.io` on the server
+  with a personal access token that has `read:packages` (Watchtower reads
+  the same `~/.docker/config.json` if it's mounted into its container).
 - `docker-compose.watchtower.yml` — optional auto-update companion to
   `docker-compose.image.yml`: a [Watchtower](https://containrrr.dev/watchtower/)
   container that polls the registry (hourly by default) and automatically
