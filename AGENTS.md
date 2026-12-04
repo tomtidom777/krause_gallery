@@ -73,11 +73,12 @@ rebuilds.
   server's `.env`.
 - **GitHub Container Registry (automatic)** — `.github/workflows/docker-publish.yml`
   builds and pushes `ghcr.io/tomtidom777/krause-gallery:latest` (plus a
-  `sha-<commit>` tag for pinning/rollback) on every push to `main`, i.e.
-  every merged PR, and on demand from the Actions tab. Typecheck, build and
-  `npm test` run first — a failing test pushes nothing. Only `main` ever
-  becomes `:latest`, so a work-in-progress branch can't reach a server that
-  follows `:latest`. Use it on the server via
+  `sha-<commit>` and `<branch>` tag for pinning/rollback) on every push to
+  *any* branch, and on demand from the Actions tab. Typecheck, build and
+  `npm test` run first — a failing test pushes nothing. Deliberately
+  "last push wins": an unmerged branch push also becomes `:latest` and is
+  picked up by a server/Watchtower following it (the owner's explicit
+  choice — pin `GALLERY_IMAGE` to a `sha-…`/`main` tag to opt out). Use it on the server via
   `GALLERY_IMAGE=ghcr.io/tomtidom777/krause-gallery:latest` with
   `docker-compose.image.yml` (and Watchtower below) instead of building or
   running `docker_push.bat` locally. The package is private by default:

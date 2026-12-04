@@ -1,17 +1,17 @@
 # Builds the Docker image and publishes it to GitHub Container Registry
-# (ghcr.io/<owner>/krause-gallery:latest) on every push to main -- i.e.
-# every merged pull request -- and on demand (Actions tab -> "Run workflow").
-#
-# Only main ever becomes :latest, so a work-in-progress branch can never be
-# picked up by a server/Watchtower that follows :latest. Each image is also
-# tagged with its commit SHA (sha-<short>) for pinning or rolling back.
+# (ghcr.io/<owner>/krause-gallery:latest) on every push to ANY branch, and
+# on demand (Actions tab -> "Run workflow"). Deliberate choice of the site
+# owner: whatever was pushed last becomes :latest -- a server/Watchtower
+# following :latest therefore also picks up unmerged branch work.
+# Each image is also tagged with its commit SHA (sha-<short>) and its
+# branch name, for pinning or rolling back.
 #
 # Tests and a type check run first; a failing test means nothing is pushed.
 name: Docker image (ghcr.io)
 
 on:
   push:
-    branches: [main]
+    branches: ['**']
   workflow_dispatch:
 
 concurrency:
@@ -58,6 +58,7 @@ jobs:
           images: ghcr.io/${{ github.repository_owner }}/krause-gallery
           tags: |
             type=raw,value=latest
+            type=ref,event=branch
             type=sha,prefix=sha-
           labels: |
             org.opencontainers.image.title=KRAUSE Gallery
