@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { adminGalleriesApi, driveApi, siteSettingsApi } from '@/lib/api';
-import type { Gallery, GalleryPhoto, GalleryDriveFolder } from '@/lib/api';
-import { X, Plus, Trash2, ArrowUp, ArrowDown, HardDrive, Upload, Video, Image, Stamp, FolderOpen, RefreshCw, GripVertical, Clock, Film } from 'lucide-react';
+import type { Gallery, GalleryPhoto, GalleryDriveFolder, GallerySection } from '@/lib/api';
+import { X, Plus, Trash2, ArrowUp, ArrowDown, HardDrive, Upload, Video, Image, Stamp, FolderOpen, RefreshCw, GripVertical, Clock, Film, Folder, Pencil, Check } from 'lucide-react';
 import { captureVideoFrame } from '@/lib/videoPoster';
 import { isWatermarkConfigured } from '@/lib/watermark';
 import { openMediaPicker } from '@/lib/googleDrivePicker';
@@ -39,6 +39,16 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
   const [orderBusy, setOrderBusy] = useState(false);
   const [orderResult, setOrderResult] = useState('');
   const [posterProgress, setPosterProgress] = useState<string>('');
+  // Optional folders ("Ordner") inside this gallery.
+  const [sections, setSections] = useState<GallerySection[]>([]);
+  const [newSectionName, setNewSectionName] = useState('');
+  const [editingSectionId, setEditingSectionId] = useState<string | null>(null);
+  const [editingSectionName, setEditingSectionName] = useState('');
+  const [sectionError, setSectionError] = useState('');
+  // Folder that newly added media (upload, Drive, URL, linked Drive folder)
+  // goes into; '' = no folder.
+  const [targetSection, setTargetSection] = useState('');
+  const targetSectionId = sections.some((s) => s.id === targetSection) ? targetSection : null;
 
   // A video "has no poster" when its preview_url is just the video file
   // itself (local uploads before posters existed, Drive/URL videos).
@@ -69,6 +79,108 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
     refreshPhotos().finally(() => setLoading(false));
   }, [gallery.id]);
 
+  const refreshSections = async () => {
+    try {
+      setSections(await adminGalleriesApi.sections(gallery.id));
+    } catch {
+      setSections([]);
+    }
+  };
+
+  useEffect(() => {
+    refreshSections();
+  }, [gallery.id]);
+
+  const sectionCount = (id: string) => photos.filter((p) => p.section_id === id).length;
+
+  const createSection = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const name = newSectionName.trim();
+    if (!name) return;
+    setSectionError('');
+    try {
+      await adminGalleriesApi.createSection(gallery.id, name);
+      setNewSectionName('');
+      await refreshSections();
+    } catch (err) {
+      setSectionError(err instanceof Error ? err.message : 'Ordner konnte nicht angelegt werden.');
+    }
+  };
+
+  const saveSectionName = async () => {
+    const id = editingSectionId;
+    const name = editingSectionName.trim();
+    setEditingSectionId(null);
+    if (!id || !name) return;
+    try {
+      await adminGalleriesApi.renameSection(gallery.id, id, name);
+      await refreshSections();
+    } catch (err) {
+      setSectionError(err instanceof Error ? err.message : 'Umbenennen fehlgeschlagen.');
+    }
+  };
+
+  const moveSection = async (idx: number, direction: -1 | 1) => {
+    const target = idx + direction;
+    if (target < 0 || target >= sections.length) return;
+    const next = [...sections];
+    [next[idx], next[target]] = [next[target], next[idx]];
+    setSections(next);
+    try {
+      setSections(await adminGalleriesApi.reorderSections(gallery.id, next.map((s) => s.id)));
+    } catch {
+      refreshSections();
+    }
+  };
+
+  const deleteSection = async (section: GallerySection) => {
+    const count = sectionCount(section.id);
+    if (
+      !confirm(
+        `Ordner „${section.name}" löschen?${count > 0 ? ` Die ${count} Datei(en) darin bleiben in der Galerie, nur ohne Ordner.` : ''}`,
+      )
+    )
+      return;
+    await adminGalleriesApi.removeSection(gallery.id, section.id);
+    await refreshSections();
+    await refreshPhotos();
+    await refreshDriveFolders();
+  };
+
+  const setPhotoSection = async (photo: GalleryPhoto, sectionId: string) => {
+    setPhotos((prev) => prev.map((p) => (p.id === photo.id ? { ...p, section_id: sectionId || null } : p)));
+    try {
+      await adminGalleriesApi.updatePhoto(gallery.id, photo.id, { section_id: sectionId || null });
+    } catch {
+      refreshPhotos();
+    }
+  };
+
+  const moveSelectedToSection = async (sectionId: string) => {
+    if (selected.size === 0) return;
+    try {
+      const { photos: updated } = await adminGalleriesApi.movePhotosToSection(
+        gallery.id,
+        Array.from(selected),
+        sectionId || null,
+      );
+      setPhotos(updated);
+      setSelected(new Set());
+    } catch {
+      refreshPhotos();
+    }
+  };
+
+  const setDriveFolderSection = async (folder: GalleryDriveFolder, sectionId: string) => {
+    try {
+      await adminGalleriesApi.setDriveFolderSection(gallery.id, folder.id, sectionId || null);
+      await refreshDriveFolders();
+      await refreshPhotos();
+    } catch (err) {
+      setFolderActionResult(err instanceof Error ? err.message : 'Ändern fehlgeschlagen.');
+    }
+  };
+
   const refreshDriveFolders = async () => {
     try {
       setDriveFolders(await adminGalleriesApi.driveFolders(gallery.id));
@@ -95,6 +207,7 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
       original_url: mediaUrl,
       video_url: mediaType === 'video' ? mediaUrl : null,
       media_type: mediaType,
+      section_id: targetSectionId,
     });
     setTitle('');
     setMediaUrl('');
@@ -234,7 +347,7 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
     setSyncingFolderId('new');
     setFolderActionResult('');
     try {
-      const result = await adminGalleriesApi.addDriveFolder(gallery.id, folderId, folderName);
+      const result = await adminGalleriesApi.addDriveFolder(gallery.id, folderId, folderName, targetSectionId);
       setFolderActionResult(
         result.error
           ? `Ordner verknüpft, aber erster Sync fehlgeschlagen: ${result.error}`
@@ -314,6 +427,7 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
           original_url: originalUrl,
           video_url: isVideo ? originalUrl : null,
           media_type: isVideo ? 'video' : 'photo',
+          section_id: targetSectionId,
         });
       }
       if (picked.length > 0) refreshPhotos();
@@ -334,6 +448,7 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
       original_url: originalUrl,
       video_url: isVideo ? originalUrl : null,
       media_type: isVideo ? 'video' : 'photo',
+      section_id: targetSectionId,
     });
     refreshPhotos();
   };
@@ -354,7 +469,7 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
         if (frame) posters.set(videoIdx[n], frame);
       }
       setUploadStatus('Lädt hoch …');
-      await adminGalleriesApi.uploadMedia(gallery.id, list, posters);
+      await adminGalleriesApi.uploadMedia(gallery.id, list, posters, targetSectionId);
       refreshPhotos();
     } catch (err) {
       setUploadError(err instanceof Error ? err.message : 'Upload fehlgeschlagen.');
@@ -380,6 +495,138 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
         </div>
 
         <div className="p-6 space-y-6">
+          {/* Optional folders ("Ordner") inside this gallery -- visitors get
+              folder tabs above the grid once at least one has content. */}
+          <div className="bg-white/[0.02] border border-white/10 rounded-lg p-4 space-y-3">
+            <div className="flex items-center gap-2 text-sm text-stone-200">
+              <Folder className="w-4 h-4 text-stone-400" />
+              <span>Ordner</span>
+              <span className="text-xs text-stone-500">(optional)</span>
+            </div>
+            {sections.length === 0 ? (
+              <p className="text-xs text-stone-500">
+                Ohne Ordner zeigt die Galerie alle Fotos und Videos zusammen. Lege Ordner an (z. B. „Trauung",
+                „Feier", „Videos"), um sie für Besucher in Tabs aufzuteilen.
+              </p>
+            ) : (
+              <div className="space-y-1.5">
+                {sections.map((section, idx) => (
+                  <div
+                    key={section.id}
+                    className="flex items-center justify-between gap-3 bg-white/[0.02] border border-white/5 rounded-md px-3 py-2"
+                  >
+                    <div className="min-w-0 flex-1 flex items-center gap-2 text-sm text-stone-200">
+                      <Folder className="w-4 h-4 text-stone-400 flex-shrink-0" />
+                      {editingSectionId === section.id ? (
+                        <input
+                          autoFocus
+                          value={editingSectionName}
+                          onChange={(e) => setEditingSectionName(e.target.value)}
+                          onBlur={saveSectionName}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              saveSectionName();
+                            }
+                            if (e.key === 'Escape') setEditingSectionId(null);
+                          }}
+                          className="modal-input !py-1 text-sm"
+                          aria-label="Ordnername"
+                        />
+                      ) : (
+                        <>
+                          <span className="truncate">{section.name}</span>
+                          <span className="text-xs text-stone-500 flex-shrink-0">{sectionCount(section.id)}</span>
+                        </>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1 flex-shrink-0">
+                      {editingSectionId === section.id ? (
+                        <button
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={saveSectionName}
+                          title="Speichern"
+                          className="w-8 h-8 rounded flex items-center justify-center text-stone-300 hover:bg-white/5 transition-colors"
+                        >
+                          <Check className="w-4 h-4" />
+                        </button>
+                      ) : (
+                        <button
+                          onClick={() => {
+                            setEditingSectionId(section.id);
+                            setEditingSectionName(section.name);
+                          }}
+                          title="Umbenennen"
+                          className="w-8 h-8 rounded flex items-center justify-center text-stone-400 hover:bg-white/5 transition-colors"
+                        >
+                          <Pencil className="w-4 h-4" />
+                        </button>
+                      )}
+                      <button
+                        onClick={() => moveSection(idx, -1)}
+                        disabled={idx === 0}
+                        title="Nach oben"
+                        className="w-8 h-8 rounded flex items-center justify-center text-stone-400 hover:bg-white/5 disabled:opacity-30 transition-colors"
+                      >
+                        <ArrowUp className="w-4 h-4" />
+                      </button>
+                      <button
+                        onClick={() => moveSection(idx, 1)}
+                        disabled={idx === sections.length - 1}
+                        title="Nach unten"
+                        className="w-8 h-8 rounded flex items-center justify-center text-stone-400 hover:bg-white/5 disabled:opacity-30 transition-colors"
+                      >
+                        <ArrowDown className="w-4 h-4" />
+                      </button>
+                      <button
+                        onClick={() => deleteSection(section)}
+                        title="Ordner löschen (Fotos bleiben erhalten)"
+                        className="w-8 h-8 rounded flex items-center justify-center text-red-400 hover:bg-red-500/10 transition-colors"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+            <form onSubmit={createSection} className="flex gap-2">
+              <input
+                value={newSectionName}
+                onChange={(e) => setNewSectionName(e.target.value)}
+                placeholder="Neuer Ordner, z. B. „Trauung“"
+                maxLength={100}
+                className="modal-input flex-1"
+              />
+              <button
+                type="submit"
+                disabled={!newSectionName.trim()}
+                className="flex items-center gap-1.5 text-xs bg-white/5 border border-white/10 text-stone-200 px-3 py-2 rounded-md hover:bg-white/10 transition-colors disabled:opacity-40 flex-shrink-0"
+              >
+                <Plus className="w-3.5 h-3.5" /> Anlegen
+              </button>
+            </form>
+            {sectionError && <p className="text-xs text-red-400">{sectionError}</p>}
+            {sections.length > 0 && (
+              <label className="flex items-center gap-2 flex-wrap text-xs text-stone-400 pt-1">
+                <span>Neue Fotos/Videos landen in:</span>
+                <select
+                  value={targetSectionId ?? ''}
+                  onChange={(e) => setTargetSection(e.target.value)}
+                  className="bg-[#1a1a1a] border border-white/10 rounded-md px-2 py-1.5 text-stone-200"
+                >
+                  <option value="">Kein Ordner</option>
+                  {sections.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                  ))}
+                </select>
+                <span className="text-stone-600">(gilt für Upload, Drive, URL und neu verknüpfte Drive-Ordner)</span>
+              </label>
+            )}
+          </div>
+
           {/* Linked Drive folders — a real "dynamic source": each linked
               folder is auto-resynced in the background every ~15 minutes
               (server/lib/driveAutoSync.js) in addition to the manual sync
@@ -427,6 +674,24 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
                             ? `Zuletzt synchronisiert: ${new Date(folder.last_synced_at).toLocaleString('de-DE')}`
                             : 'Noch nicht synchronisiert'}
                         </p>
+                        {sections.length > 0 && (
+                          <label className="flex items-center gap-1.5 text-[11px] text-stone-500 mt-1">
+                            <Folder className="w-3 h-3" /> Ziel-Ordner:
+                            <select
+                              value={folder.section_id ?? ''}
+                              onChange={(e) => setDriveFolderSection(folder, e.target.value)}
+                              disabled={syncingFolderId !== null}
+                              className="bg-[#1a1a1a] border border-white/10 rounded px-1.5 py-0.5 text-stone-300"
+                            >
+                              <option value="">Kein Ordner</option>
+                              {sections.map((s) => (
+                                <option key={s.id} value={s.id}>
+                                  {s.name}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                        )}
                       </div>
                     </div>
                     <div className="flex items-center gap-1 flex-shrink-0">
@@ -520,7 +785,7 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
               {uploadError && <p className="text-xs text-red-400">{uploadError}</p>}
               {gallery.media_folder && (
                 <p className="text-[11px] text-stone-600 truncate" title={gallery.media_folder}>
-                  Ordner: {gallery.media_folder}
+                  Speicherort: {gallery.media_folder}
                 </p>
               )}
             </div>
@@ -643,6 +908,24 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
                   />
                   {selected.size > 0 ? `${selected.size} ausgewählt` : 'Alle auswählen'}
                 </label>
+                {selected.size > 0 && sections.length > 0 && (
+                  <select
+                    value=""
+                    onChange={(e) => {
+                      if (e.target.value) moveSelectedToSection(e.target.value === '__none__' ? '' : e.target.value);
+                    }}
+                    className="bg-[#1a1a1a] border border-white/10 rounded-md px-2 py-1 text-stone-200"
+                    aria-label="Ausgewählte in Ordner verschieben"
+                  >
+                    <option value="">In Ordner verschieben …</option>
+                    {sections.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                    <option value="__none__">Aus Ordner entfernen</option>
+                  </select>
+                )}
                 {selected.size > 0 && (
                   <button
                     onClick={deleteSelected}
@@ -717,7 +1000,23 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
                       )}
                       <p className="text-sm text-stone-200 truncate">{photo.title || 'Ohne Titel'}</p>
                     </div>
-                    <p className="text-xs text-stone-500 truncate">{photo.preview_url}</p>
+                    {sections.length > 0 ? (
+                      <select
+                        value={photo.section_id && sections.some((s) => s.id === photo.section_id) ? photo.section_id : ''}
+                        onChange={(e) => setPhotoSection(photo, e.target.value)}
+                        className="mt-1 max-w-full bg-[#1a1a1a] border border-white/10 rounded px-1.5 py-0.5 text-xs text-stone-300"
+                        aria-label="Ordner"
+                      >
+                        <option value="">Kein Ordner</option>
+                        {sections.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.name}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <p className="text-xs text-stone-500 truncate">{photo.preview_url}</p>
+                    )}
                   </div>
                   <div className="flex items-center gap-1">
                     {photo.media_type !== 'video' && (

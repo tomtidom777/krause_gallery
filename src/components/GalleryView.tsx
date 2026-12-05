@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, Lock, X, ChevronLeft, ChevronRight, Heart, Download, Check, Video, Loader2, Info, Maximize2 } from 'lucide-react';
+import { ArrowLeft, Lock, X, ChevronLeft, ChevronRight, Heart, Download, Check, Video, Loader2, Info, Maximize2, Folder } from 'lucide-react';
 import { ApiError, activityApi, galleriesApi, siteSettingsApi } from '@/lib/api';
-import type { Gallery, GalleryPhoto, SiteSettings } from '@/lib/api';
+import type { Gallery, GalleryPhoto, GallerySection, SiteSettings } from '@/lib/api';
 import { formatDate } from '@/lib/format';
 import { toggleFavorite, isFavorite, type FavoriteEntry } from '@/lib/favorites';
 import { downloadFilesAsZip } from '@/lib/downloads';
@@ -21,13 +21,19 @@ function videoSourceProps(photo: GalleryPhoto) {
     : { src: `${src}#t=0.5`, preload: 'metadata' as const };
 }
 
+const NO_SECTION = '__none__';
+
 export function GalleryView({ gallery, onBack }: { gallery: Gallery; onBack: () => void }) {
   const isProtected = gallery.protected;
   const [unlocked, setUnlocked] = useState(false);
   const [passwordInput, setPasswordInput] = useState('');
   const [passwordError, setPasswordError] = useState<string | false>(false);
   const [checking, setChecking] = useState(false);
-  const [photos, setPhotos] = useState<GalleryPhoto[]>([]);
+  const [allPhotos, setPhotos] = useState<GalleryPhoto[]>([]);
+  // Optional folders ("Ordner") -- with none, the gallery is one flat grid.
+  const [sections, setSections] = useState<GallerySection[]>([]);
+  // 'all' | a section id | NO_SECTION (photos not in any folder)
+  const [activeSection, setActiveSection] = useState<string>('all');
   const [loadingPhotos, setLoadingPhotos] = useState(true);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -51,6 +57,30 @@ export function GalleryView({ gallery, onBack }: { gallery: Gallery; onBack: () 
   const watermarkReady = isWatermarkConfigured(siteSettings);
   const isPhotoWatermarked = (photo: GalleryPhoto) =>
     watermarkReady && photo.watermark_enabled && photo.media_type !== 'video';
+
+  // Only folders that actually contain something are offered to visitors.
+  const sectionIds = new Set(sections.map((s) => s.id));
+  const countIn = (id: string) =>
+    allPhotos.filter((p) => (id === NO_SECTION ? !p.section_id || !sectionIds.has(p.section_id) : p.section_id === id)).length;
+  const visibleSections = sections.filter((s) => countIn(s.id) > 0);
+  const looseCount = visibleSections.length > 0 ? countIn(NO_SECTION) : 0;
+  const showFolders = visibleSections.length > 0;
+  const currentSection =
+    activeSection === 'all' || activeSection === NO_SECTION || visibleSections.some((s) => s.id === activeSection)
+      ? activeSection
+      : 'all';
+  const photos =
+    !showFolders || currentSection === 'all'
+      ? allPhotos
+      : currentSection === NO_SECTION
+        ? allPhotos.filter((p) => !p.section_id || !sectionIds.has(p.section_id))
+        : allPhotos.filter((p) => p.section_id === currentSection);
+  const currentSectionName =
+    !showFolders || currentSection === 'all'
+      ? null
+      : currentSection === NO_SECTION
+        ? 'Weitere'
+        : sections.find((s) => s.id === currentSection)?.name ?? null;
   const downloadablePhotos = photos.filter((p) => !isPhotoWatermarked(p));
 
   const checkPassword = async (e: React.FormEvent) => {
@@ -58,8 +88,9 @@ export function GalleryView({ gallery, onBack }: { gallery: Gallery; onBack: () 
     setChecking(true);
     setPasswordError(false);
     try {
-      const { photos } = await galleriesApi.unlock(gallery.id, passwordInput);
+      const { photos, sections } = await galleriesApi.unlock(gallery.id, passwordInput);
       setPhotos(photos);
+      setSections(sections ?? []);
       setLoadingPhotos(false);
       setUnlocked(true);
     } catch (err) {
@@ -85,6 +116,10 @@ export function GalleryView({ gallery, onBack }: { gallery: Gallery; onBack: () 
       .then((data) => setPhotos(data))
       .catch(() => setPhotos([]))
       .finally(() => setLoadingPhotos(false));
+    galleriesApi
+      .sections(gallery.id)
+      .then(setSections)
+      .catch(() => setSections([]));
   }, [gallery.id, isProtected]);
 
   const runBulkDownload = async (which: 'all' | 'selection', items: GalleryPhoto[], watermarkExcluded = 0) => {
@@ -98,7 +133,7 @@ export function GalleryView({ gallery, onBack }: { gallery: Gallery; onBack: () 
           title: photo.title,
           url: photo.media_type === 'video' && photo.video_url ? photo.video_url : photo.original_url,
         })),
-        `${gallery.name}${which === 'selection' ? '-auswahl' : ''}`,
+        `${gallery.name}${which === 'selection' ? '-auswahl' : currentSectionName ? `-${currentSectionName}` : ''}`,
         (done, total, stage) => setDownloadProgress({ done, total, stage }),
       );
       const notes: string[] = [];
@@ -113,7 +148,7 @@ export function GalleryView({ gallery, onBack }: { gallery: Gallery; onBack: () 
         .logDownload({
           gallery_id: gallery.id,
           gallery_name: gallery.name,
-          detail: `ZIP – ${items.length} Datei(en)`,
+          detail: `ZIP – ${items.length} Datei(en)${which === 'all' && currentSectionName ? ` (Ordner „${currentSectionName}")` : ''}`,
         })
         .catch(() => {});
     } catch {
@@ -195,7 +230,7 @@ export function GalleryView({ gallery, onBack }: { gallery: Gallery; onBack: () 
             <div key={i} className="bg-white/5 animate-pulse rounded-lg h-72 break-inside-avoid" />
           ))}
         </div>
-      ) : photos.length === 0 ? (
+      ) : allPhotos.length === 0 ? (
         <p className="text-stone-500 text-sm">Diese Galerie enthält noch keine Fotos.</p>
       ) : (
         <>
@@ -216,6 +251,38 @@ export function GalleryView({ gallery, onBack }: { gallery: Gallery; onBack: () 
             )}
           </div>
 
+          {showFolders && (
+            <div className="flex gap-2 overflow-x-auto pb-2 mb-6 -mx-1 px-1" role="tablist" aria-label="Ordner">
+              {[
+                { id: 'all', name: 'Alle', count: allPhotos.length },
+                ...visibleSections.map((s) => ({ id: s.id, name: s.name, count: countIn(s.id) })),
+                ...(looseCount > 0 ? [{ id: NO_SECTION, name: 'Weitere', count: looseCount }] : []),
+              ].map((tab) => {
+                const active = currentSection === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => {
+                      setActiveSection(tab.id);
+                      setLightboxIndex(null);
+                    }}
+                    className={`flex-shrink-0 whitespace-nowrap flex items-center gap-2 px-4 py-2 rounded-full border text-sm transition-colors ${
+                      active
+                        ? 'bg-stone-100 text-stone-900 border-stone-100'
+                        : 'border-white/15 text-stone-300 hover:border-white/30 hover:text-white'
+                    }`}
+                  >
+                    {tab.id !== 'all' && <Folder className="w-3.5 h-3.5" />}
+                    {tab.name}
+                    <span className="text-stone-500">{tab.count}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
           {/* Selection toolbar */}
           <div className="flex flex-wrap items-center justify-between gap-3 mb-6 text-sm text-stone-400">
             <span>
@@ -230,7 +297,7 @@ export function GalleryView({ gallery, onBack }: { gallery: Gallery; onBack: () 
                 {selected.size > 0 && (
                   <button
                     onClick={() => {
-                      const chosen = photos.filter((p) => selected.has(p.id));
+                      const chosen = allPhotos.filter((p) => selected.has(p.id));
                       const downloadable = chosen.filter((p) => !isPhotoWatermarked(p));
                       runBulkDownload('selection', downloadable, chosen.length - downloadable.length);
                     }}
@@ -255,7 +322,7 @@ export function GalleryView({ gallery, onBack }: { gallery: Gallery; onBack: () 
                   ) : (
                     <Download className="w-4 h-4" />
                   )}
-                  Alle herunterladen
+                  {currentSectionName ? 'Ordner herunterladen' : 'Alle herunterladen'}
                 </button>
               </div>
             )}
@@ -293,7 +360,8 @@ export function GalleryView({ gallery, onBack }: { gallery: Gallery; onBack: () 
                     <video
                       {...videoSourceProps(photo)}
                       controls
-                      className="w-full object-cover transition-transform duration-500 group-hover:scale-[1.02]"
+                      playsInline
+                      className="w-full object-cover"
                     />
                   ) : (
                     <ProtectedImage
@@ -307,13 +375,13 @@ export function GalleryView({ gallery, onBack }: { gallery: Gallery; onBack: () 
                   )}
                   {marked && siteSettings && <WatermarkOverlay settings={siteSettings} />}
                   {photo.media_type === 'video' && (
-                    <div className="absolute top-3 right-3">
+                    <div className="absolute top-3 right-3 pointer-events-none">
                       <div className="bg-black/60 backdrop-blur-sm px-2 py-1 rounded-full">
                         <Video className="w-3.5 h-3.5 text-white" />
                       </div>
                     </div>
                   )}
-                  <div className="absolute top-3 left-3 right-3 flex items-start justify-between opacity-0 group-hover:opacity-100 transition-opacity">
+                  <div className="absolute top-3 left-3 right-3 flex items-start justify-between opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none [&>*]:pointer-events-auto">
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
@@ -351,8 +419,8 @@ export function GalleryView({ gallery, onBack }: { gallery: Gallery; onBack: () 
                       </button>
                     )}
                   </div>
-                  {photo.title && (
-                    <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/70 to-transparent p-3 opacity-0 group-hover:opacity-100 transition-opacity">
+                  {photo.title && photo.media_type !== 'video' && (
+                    <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/70 to-transparent p-3 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
                       <p className="text-xs text-stone-200">{photo.title}</p>
                     </div>
                   )}
@@ -427,6 +495,9 @@ function Lightbox({
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
+      // Arrow keys on a focused video seek within it (native controls) --
+      // don't also jump to the previous/next photo.
+      if (e.target instanceof HTMLMediaElement) return;
       if (e.key === 'ArrowLeft') onPrev();
       if (e.key === 'ArrowRight') onNext();
     };
@@ -478,75 +549,76 @@ function Lightbox({
         <ChevronRight className="w-10 h-10" />
       </button>
 
-      {photo.media_type === 'video' && photo.video_url ? (
-        <video
-          {...videoSourceProps(photo)}
-          controls
-          autoPlay
-          className="max-h-[85vh] max-w-[90vw] object-contain"
-          onClick={(e) => e.stopPropagation()}
-        />
-      ) : (
-        <div className="relative inline-block max-h-[85vh] max-w-[90vw]" onClick={(e) => e.stopPropagation()}>
-          <ProtectedImage
-            protect={photoWatermarked}
-            src={fullQuality ? photo.original_url : photo.preview_url}
-            alt={photo.title}
-            onLoad={() => {
-              setFullQualityLoading(false);
-              if (fullQuality) setFullQualityDone(true);
-            }}
-            className="block max-h-[85vh] max-w-[90vw] object-contain"
+      {/* Media, title and actions stacked in normal flow -- the title and the
+          favorite/download bar used to be absolutely positioned *over* the
+          bottom of the media, covering a video's own control bar (play,
+          seek, volume) so it couldn't be clicked. */}
+      <div className="flex flex-col items-center gap-3 px-4 pointer-events-none [&>*]:pointer-events-auto">
+        {photo.media_type === 'video' && photo.video_url ? (
+          <video
+            {...videoSourceProps(photo)}
+            controls
+            autoPlay
+            playsInline
+            className="max-h-[calc(100vh-11rem)] max-w-[90vw] object-contain"
+            onClick={(e) => e.stopPropagation()}
           />
-          {photoWatermarked && siteSettings && <WatermarkOverlay settings={siteSettings} />}
-          {!fullQualityDone && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                if (fullQualityLoading) return;
-                setFullQualityLoading(true);
-                setFullQuality(true);
+        ) : (
+          <div className="relative inline-block max-h-[calc(100vh-11rem)] max-w-[90vw]" onClick={(e) => e.stopPropagation()}>
+            <ProtectedImage
+              protect={photoWatermarked}
+              src={fullQuality ? photo.original_url : photo.preview_url}
+              alt={photo.title}
+              onLoad={() => {
+                setFullQualityLoading(false);
+                if (fullQuality) setFullQualityDone(true);
               }}
-              disabled={fullQualityLoading}
-              className="absolute bottom-3 right-3 flex items-center gap-1.5 bg-black/60 backdrop-blur-sm text-stone-200 text-xs px-3 py-1.5 rounded-full hover:bg-black/80 transition-colors disabled:hover:bg-black/60 disabled:cursor-wait"
+              className="block max-h-[calc(100vh-11rem)] max-w-[90vw] object-contain"
+            />
+            {photoWatermarked && siteSettings && <WatermarkOverlay settings={siteSettings} />}
+            {!fullQualityDone && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (fullQualityLoading) return;
+                  setFullQualityLoading(true);
+                  setFullQuality(true);
+                }}
+                disabled={fullQualityLoading}
+                className="absolute bottom-3 right-3 flex items-center gap-1.5 bg-black/60 backdrop-blur-sm text-stone-200 text-xs px-3 py-1.5 rounded-full hover:bg-black/80 transition-colors disabled:hover:bg-black/60 disabled:cursor-wait"
+              >
+                {fullQualityLoading ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" /> Lädt Originalqualität …
+                  </>
+                ) : (
+                  <>
+                    <Maximize2 className="w-3.5 h-3.5" /> Volle Qualität anzeigen
+                  </>
+                )}
+              </button>
+            )}
+          </div>
+        )}
+        {photo.title && <p className="text-stone-300 text-sm text-center" onClick={(e) => e.stopPropagation()}>{photo.title}</p>}
+        <div className="flex items-center justify-center gap-6">
+          <button
+            onClick={(e) => { e.stopPropagation(); handleFav(); }}
+            className="w-12 h-12 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition-colors"
+          >
+            <Heart className={`w-5 h-5 ${fav ? 'fill-red-500 text-red-500' : ''}`} />
+          </button>
+          {!photoWatermarked && (
+            <button
+              onClick={(e) => { e.stopPropagation(); handleDownload(); }}
+              className="w-12 h-12 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition-colors"
             >
-              {fullQualityLoading ? (
-                <>
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" /> Lädt Originalqualität …
-                </>
-              ) : (
-                <>
-                  <Maximize2 className="w-3.5 h-3.5" /> Volle Qualität anzeigen
-                </>
-              )}
+              <Download className="w-5 h-5" />
             </button>
           )}
         </div>
-      )}
-
-      <div className="absolute bottom-6 left-0 right-0 flex items-center justify-center gap-6">
-        <button
-          onClick={(e) => { e.stopPropagation(); handleFav(); }}
-          className="w-12 h-12 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition-colors"
-        >
-          <Heart className={`w-5 h-5 ${fav ? 'fill-red-500 text-red-500' : ''}`} />
-        </button>
-        {!photoWatermarked && (
-          <button
-            onClick={(e) => { e.stopPropagation(); handleDownload(); }}
-            className="w-12 h-12 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition-colors"
-          >
-            <Download className="w-5 h-5" />
-          </button>
-        )}
       </div>
-
-      {photo.title && (
-        <div className="absolute bottom-24 left-0 right-0 text-center">
-          <p className="text-stone-300 text-sm">{photo.title}</p>
-        </div>
-      )}
     </div>
   );
 }

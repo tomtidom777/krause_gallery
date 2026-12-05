@@ -63,6 +63,8 @@ ensureColumn('galleries', 'auto_cover_banner', 'INTEGER NOT NULL DEFAULT 1');
 ensureColumn('site_settings', 'logo_url', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('galleries', 'expires_at', 'TEXT');
 ensureColumn('gallery_photos', 'taken_at', 'TEXT');
+ensureColumn('gallery_photos', 'section_id', 'TEXT');
+ensureColumn('gallery_drive_folders', 'section_id', 'TEXT');
 
 // One-time migration: the old model was one drive_folder_id column per
 // gallery; it's now a full gallery_drive_folders table (a gallery can

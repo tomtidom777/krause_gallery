@@ -237,3 +237,70 @@ test('EXIF capture time is read from a JPEG', () => {
   assert.equal(readExifDate(jpeg), '2026-09-06T21:14:03');
   assert.equal(readExifDate(Buffer.from('not a jpeg')), null);
 });
+
+test('optional folders: create, assign, move, public listing, delete keeps photos', async () => {
+  const gallery = await createGallery({ name: 'Ordner' });
+  const other = await createGallery({ name: 'Andere' });
+  const a = await addPhoto(gallery.id, 'a');
+  const b = await addPhoto(gallery.id, 'b');
+
+  // No folders yet: public listing is just empty.
+  let pub = await api('GET', `/api/galleries/${gallery.id}/sections`);
+  assert.equal(pub.status, 200);
+  assert.deepEqual(pub.json, []);
+
+  const s1 = (await api('POST', `/api/admin/galleries/${gallery.id}/sections`, { admin: true, body: { name: 'Trauung' } })).json;
+  const s2 = (await api('POST', `/api/admin/galleries/${gallery.id}/sections`, { admin: true, body: { name: 'Feier' } })).json;
+  assert.equal((await api('POST', `/api/admin/galleries/${gallery.id}/sections`, { admin: true, body: { name: '  ' } })).status, 400);
+  const foreign = (await api('POST', `/api/admin/galleries/${other.id}/sections`, { admin: true, body: { name: 'Fremd' } })).json;
+
+  // New photo straight into a folder; a folder of another gallery is refused.
+  const c = (
+    await api('POST', `/api/admin/galleries/${gallery.id}/photos`, {
+      admin: true,
+      body: { title: 'c', preview_url: 'https://example.com/c.jpg', original_url: 'https://example.com/c.jpg', section_id: s2.id },
+    })
+  ).json;
+  assert.equal(c.section_id, s2.id);
+  const refused = await api('PUT', `/api/admin/galleries/${gallery.id}/photos/${a.id}`, {
+    admin: true,
+    body: { section_id: foreign.id },
+  });
+  assert.equal(refused.status, 400);
+
+  // Bulk move, single update, and an update that doesn't mention section_id keeps it.
+  const moved = await api('PUT', `/api/admin/galleries/${gallery.id}/photos/section`, {
+    admin: true,
+    body: { photoIds: [a.id, b.id], section_id: s1.id },
+  });
+  assert.equal(moved.status, 200);
+  assert.equal(moved.json.updated, 2);
+  await api('PUT', `/api/admin/galleries/${gallery.id}/photos/${b.id}`, { admin: true, body: { title: 'b2' } });
+  let photos = (await api('GET', `/api/galleries/${gallery.id}/photos`)).json;
+  assert.deepEqual(
+    photos.map((p) => [p.title, p.section_id]),
+    [['a', s1.id], ['b2', s1.id], ['c', s2.id]],
+  );
+
+  // Reorder + rename, visible publicly.
+  await api('PUT', `/api/admin/galleries/${gallery.id}/sections/order`, { admin: true, body: { sectionIds: [s2.id, s1.id] } });
+  await api('PUT', `/api/admin/galleries/${gallery.id}/sections/${s1.id}`, { admin: true, body: { name: 'Kirche' } });
+  pub = await api('GET', `/api/galleries/${gallery.id}/sections`);
+  assert.deepEqual(pub.json.map((s) => s.name), ['Feier', 'Kirche']);
+
+  // Deleting a folder never deletes its photos.
+  assert.equal((await api('DELETE', `/api/admin/galleries/${gallery.id}/sections/${s1.id}`, { admin: true })).status, 200);
+  photos = (await api('GET', `/api/galleries/${gallery.id}/photos`)).json;
+  assert.equal(photos.length, 3);
+  assert.deepEqual(photos.map((p) => p.section_id), [null, null, s2.id]);
+});
+
+test('folders of a protected gallery only come with a successful unlock', async () => {
+  const gallery = await createGallery({ name: 'Geschützte Ordner' });
+  await api('PUT', `/api/admin/galleries/${gallery.id}/password`, { admin: true, body: { password: 'geheim' } });
+  await api('POST', `/api/admin/galleries/${gallery.id}/sections`, { admin: true, body: { name: 'Privat' } });
+  assert.equal((await api('GET', `/api/galleries/${gallery.id}/sections`)).status, 401);
+  const unlocked = await api('POST', `/api/galleries/${gallery.id}/unlock`, { ip: freshIp(), body: { password: 'geheim' } });
+  assert.equal(unlocked.status, 200);
+  assert.deepEqual(unlocked.json.sections.map((s) => s.name), ['Privat']);
+});

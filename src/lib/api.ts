@@ -88,6 +88,16 @@ export type GalleryPhoto = {
   video_url: string | null;
   watermark_enabled: boolean;
   drive_synced: boolean;
+  /** Optional folder ("Ordner") inside the gallery; null = no folder. */
+  section_id: string | null;
+  created_at: string;
+};
+
+export type GallerySection = {
+  id: string;
+  gallery_id: string;
+  name: string;
+  sort_order: number;
   created_at: string;
 };
 
@@ -96,6 +106,7 @@ export type GalleryDriveFolder = {
   gallery_id: string;
   folder_id: string;
   folder_name: string;
+  section_id: string | null;
   last_synced_at: string | null;
   created_at: string;
 };
@@ -186,7 +197,9 @@ export const authApi = {
 export const galleriesApi = {
   list: () => get<Gallery[]>('/galleries'),
   photos: (id: string) => get<GalleryPhoto[]>(`/galleries/${id}/photos`),
-  unlock: (id: string, password: string) => post<{ photos: GalleryPhoto[] }>(`/galleries/${id}/unlock`, { password }),
+  sections: (id: string) => get<GallerySection[]>(`/galleries/${id}/sections`),
+  unlock: (id: string, password: string) =>
+    post<{ photos: GalleryPhoto[]; sections: GallerySection[] }>(`/galleries/${id}/unlock`, { password }),
   byShareToken: (token: string) => get<Gallery>(`/gallery-links/${token}`),
 };
 
@@ -210,11 +223,25 @@ export const adminGalleriesApi = {
   setPhotosWatermark: (id: string, enabled: boolean) =>
     put<{ ok: true; photos: GalleryPhoto[] }>(`/admin/galleries/${id}/photos/watermark-all`, { enabled }),
   driveFolders: (id: string) => get<GalleryDriveFolder[]>(`/admin/galleries/${id}/drive-folders`),
-  addDriveFolder: (id: string, folderId: string, folderName: string) =>
+  addDriveFolder: (id: string, folderId: string, folderName: string, sectionId: string | null = null) =>
     post<{ folder: GalleryDriveFolder; inserted: number; removed: number; error?: string }>(
       `/admin/galleries/${id}/drive-folders`,
-      { folder_id: folderId, folder_name: folderName },
+      { folder_id: folderId, folder_name: folderName, section_id: sectionId },
     ),
+  setDriveFolderSection: (id: string, folderRefId: string, sectionId: string | null) =>
+    put<GalleryDriveFolder>(`/admin/galleries/${id}/drive-folders/${folderRefId}`, { section_id: sectionId }),
+  sections: (id: string) => get<GallerySection[]>(`/admin/galleries/${id}/sections`),
+  createSection: (id: string, name: string) => post<GallerySection>(`/admin/galleries/${id}/sections`, { name }),
+  renameSection: (id: string, sectionId: string, name: string) =>
+    put<GallerySection>(`/admin/galleries/${id}/sections/${sectionId}`, { name }),
+  removeSection: (id: string, sectionId: string) => del<{ ok: true }>(`/admin/galleries/${id}/sections/${sectionId}`),
+  reorderSections: (id: string, sectionIds: string[]) =>
+    put<GallerySection[]>(`/admin/galleries/${id}/sections/order`, { sectionIds }),
+  movePhotosToSection: (id: string, photoIds: string[], sectionId: string | null) =>
+    put<{ ok: true; updated: number; photos: GalleryPhoto[] }>(`/admin/galleries/${id}/photos/section`, {
+      photoIds,
+      section_id: sectionId,
+    }),
   syncDriveFolder: (id: string, folderRefId: string) =>
     post<{ inserted: number; removed: number; total: number }>(
       `/admin/galleries/${id}/drive-folders/${folderRefId}/sync`,
@@ -244,8 +271,10 @@ export const adminGalleriesApi = {
     id: string,
     files: File[],
     posters: Map<number, Blob> = new Map(),
+    sectionId: string | null = null,
   ): Promise<{ inserted: number; photos: GalleryPhoto[] }> => {
     const formData = new FormData();
+    if (sectionId) formData.append('section_id', sectionId);
     files.forEach((file) => formData.append('files', file));
     posters.forEach((blob, idx) => formData.append('posters', blob, `poster-${idx}.jpg`));
     const res = await fetch(`${API_BASE}/admin/galleries/${id}/media-upload`, {

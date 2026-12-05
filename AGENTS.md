@@ -223,7 +223,12 @@ selected by the admin list query (`ADMIN_GALLERY_SELECT` in
 `GALLERY_SELECT` instead, so `mapGallery()`'s `password` field is always
 `null` there. A gallery whose password was set before this feature shipped
 has no stored plaintext — the admin UI says so and the password must be
-re-set once (Bearbeiten → Passwortschutz) to make it visible.
+re-set once (Bearbeiten → Passwortschutz) to make it visible. The same
+stored password is also shown in the gallery's own edit dialog
+(`AdminGalleryModal.tsx`, "Aktuelles Passwort" with an eye toggle and a
+copy button) — before that, the dialog only offered setting a *new*
+password, so the admin had no way to look up the current one from the
+gallery's settings.
 
 The site's own `ADMIN_PASSWORD` also works as a master key on any gallery's
 password-unlock screen, on top of that gallery's own share password
@@ -723,6 +728,50 @@ it, the gallery disappears from every public endpoint (`410 expired`,
 link shows "Galerie abgelaufen" — but nothing is deleted; extending or
 clearing the date brings it straight back. The admin list shows a
 "bis …"/"Abgelaufen" badge.
+
+## Folders inside a gallery ("Ordner", optional)
+A gallery can optionally be split into named folders (e.g. "Trauung",
+"Feier", "Videos") — `gallery_sections` (id, gallery_id, name, sort_order)
+plus a nullable `gallery_photos.section_id`. Without any folder, nothing
+changes: one flat grid, exactly as before. With folders, the public
+gallery (`GalleryView.tsx`) shows folder tabs above the grid ("Alle" +
+each non-empty folder with its count + "Weitere" for photos in no folder,
+only if there are any); the grid, the lightbox's prev/next, and "Alle
+herunterladen" (relabelled "Ordner herunterladen", ZIP named
+`<gallery>-<folder>`) all follow the active tab. Empty folders are never
+shown to visitors.
+
+Managed in the gallery's "Fotos" dialog (`AdminPhotos.tsx`, "Ordner"
+box at the top): create, rename (pencil), reorder (arrows), delete —
+deleting a folder **never deletes photos**, they just fall back to "kein
+Ordner" (`DELETE /admin/galleries/:id/sections/:sectionId`). A "Neue
+Fotos/Videos landen in" selector sets the target folder for every way of
+adding media (PC upload — sent as a `section_id` form field —, Drive
+picks, URL adds, and newly linked Drive folders). Each photo row gets a
+folder dropdown, and selected photos can be moved in bulk
+(`PUT /admin/galleries/:id/photos/section`, registered before
+`/photos/:photoId`). A linked Drive folder has its own target folder
+(`gallery_drive_folders.section_id`, used by `syncDriveFolder()` for new
+files); changing it (`PUT .../drive-folders/:folderRefId`) also moves the
+photos it already mirrored in. Every `section_id` from a request is
+validated to belong to the same gallery (`resolveSectionId()` in
+`server/routes/galleries.js`).
+
+Public access mirrors the photos themselves: `GET /galleries/:id/sections`
+for an unprotected gallery (401 for a protected one, 410 when expired),
+and a protected gallery's folders come only with a successful
+`POST /galleries/:id/unlock` response (`{ photos, sections }`).
+
+## Video controls
+The native `<video controls>` bar (play/pause, seek, volume, fullscreen)
+must stay clickable: in the grid, the hover title overlay is hidden for
+videos and every overlay there is `pointer-events-none`; the hover-scale
+effect is left off videos (it pushed the control bar out of the
+`overflow-hidden` card); the lightbox stacks media, title and the
+favorite/download buttons in normal flow (they used to be absolutely
+positioned on top of the video's control bar). Arrow keys on a focused
+video seek within it instead of switching photos. Same no-scale fix in
+`PortfolioSection.tsx`.
 
 ## Photo order: drag & drop, capture time
 `AdminPhotos.tsx` rows are draggable (HTML5 drag & drop, desktop; the

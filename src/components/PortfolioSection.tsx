@@ -61,7 +61,9 @@ export function PortfolioSection() {
                     src={img.video_url}
                     poster={img.image_url}
                     controls
-                    className="w-full object-cover transition-transform duration-700 group-hover:scale-[1.03]"
+                    playsInline
+                    preload="metadata"
+                    className="w-full object-cover"
                   />
                 ) : (
                   <ProtectedImage
@@ -74,7 +76,7 @@ export function PortfolioSection() {
                 )}
                 {watermarked && siteSettings && <WatermarkOverlay settings={siteSettings} />}
                 {img.media_type === 'video' && (
-                  <div className="absolute top-3 right-3">
+                  <div className="absolute top-3 right-3 pointer-events-none">
                     <div className="bg-black/60 backdrop-blur-sm px-2 py-1 rounded-full">
                       <Video className="w-3.5 h-3.5 text-white" />
                     </div>

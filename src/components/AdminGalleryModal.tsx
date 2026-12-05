@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { adminGalleriesApi } from '@/lib/api';
 import type { Gallery } from '@/lib/api';
-import { X, Lock, Unlock, EyeOff, CalendarClock } from 'lucide-react';
+import { X, Lock, Unlock, EyeOff, Eye, Copy, Check, CalendarClock } from 'lucide-react';
 import { CoverImagePicker } from '@/components/CoverImagePicker';
 
 export function AdminGalleryModal({
@@ -28,6 +28,21 @@ export function AdminGalleryModal({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const hasPassword = gallery?.protected ?? false;
+  const currentPassword = gallery?.password ?? null;
+  const [showCurrent, setShowCurrent] = useState(false);
+  const [showNew, setShowNew] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  const copyCurrent = async () => {
+    if (!currentPassword) return;
+    try {
+      await navigator.clipboard.writeText(currentPassword);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      setShowCurrent(true);
+    }
+  };
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -120,17 +135,66 @@ export function AdminGalleryModal({
                 <span className="text-xs text-amber-400/80">Aktiv</span>
               )}
             </div>
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => { setPassword(e.target.value); setRemovePassword(false); }}
-              placeholder={
-                isEdit && hasPassword
-                  ? 'Neues Passwort (leer = Schutz bleibt wie er ist)'
-                  : 'Passwort (leer = kein Passwortschutz)'
-              }
-              className="modal-input"
-            />
+            {isEdit && hasPassword && !removePassword && (
+              currentPassword ? (
+                <div className="space-y-1">
+                  <p className="text-xs text-stone-400">Aktuelles Passwort</p>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type={showCurrent ? 'text' : 'password'}
+                      value={currentPassword}
+                      readOnly
+                      onFocus={(e) => e.currentTarget.select()}
+                      className="modal-input flex-1 font-mono"
+                      aria-label="Aktuelles Passwort"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowCurrent((v) => !v)}
+                      className="p-2 rounded-lg border border-white/10 text-stone-300 hover:text-white hover:bg-white/5"
+                      title={showCurrent ? 'Passwort verbergen' : 'Passwort anzeigen'}
+                    >
+                      {showCurrent ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={copyCurrent}
+                      className="p-2 rounded-lg border border-white/10 text-stone-300 hover:text-white hover:bg-white/5"
+                      title="Passwort kopieren"
+                    >
+                      {copied ? <Check className="w-4 h-4 text-green-400" /> : <Copy className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <p className="text-xs text-amber-400/80">
+                  Das aktuelle Passwort wurde gesetzt, bevor Passwörter angezeigt werden konnten, und ist daher
+                  nicht gespeichert. Einmal unten neu setzen, dann ist es hier sichtbar.
+                </p>
+              )
+            )}
+            <div className="flex items-center gap-2">
+              <input
+                type={showNew ? 'text' : 'password'}
+                value={password}
+                onChange={(e) => { setPassword(e.target.value); setRemovePassword(false); }}
+                placeholder={
+                  isEdit && hasPassword
+                    ? 'Neues Passwort (leer = Schutz bleibt wie er ist)'
+                    : 'Passwort (leer = kein Passwortschutz)'
+                }
+                className="modal-input flex-1"
+                autoComplete="new-password"
+              />
+              <button
+                type="button"
+                onClick={() => setShowNew((v) => !v)}
+                className="p-2 rounded-lg border border-white/10 text-stone-300 hover:text-white hover:bg-white/5"
+                title={showNew ? 'Eingabe verbergen' : 'Eingabe anzeigen'}
+              >
+                {showNew ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
             {isEdit && hasPassword && (
               <label className="flex items-center gap-2 text-xs text-stone-400 cursor-pointer">
                 <input

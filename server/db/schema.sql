@@ -53,9 +53,24 @@ CREATE TABLE IF NOT EXISTS gallery_photos (
   -- Capture time (EXIF DateTimeOriginal / Drive imageMediaMetadata.time),
   -- filled lazily by "Nach Aufnahmezeit sortieren" (server/lib/captureTime.js).
   taken_at TEXT,
+  -- Optional folder ("Ordner") inside the gallery, see gallery_sections.
+  -- NULL = not in any folder. Cleared by hand when a folder is deleted.
+  section_id TEXT,
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_gallery_photos_gallery ON gallery_photos(gallery_id);
+
+-- Optional folders ("Ordner") inside one gallery, e.g. "Trauung", "Feier",
+-- "Videos". A gallery without any rows here simply shows all its photos as
+-- before; with folders, visitors get folder tabs above the grid.
+CREATE TABLE IF NOT EXISTS gallery_sections (
+  id TEXT PRIMARY KEY,
+  gallery_id TEXT NOT NULL REFERENCES galleries(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_gallery_sections_gallery ON gallery_sections(gallery_id);
 
 -- A gallery can mirror several Google Drive folders at once (each tracked
 -- separately, each individually unlinkable). Superseded galleries.drive_folder_id
@@ -65,6 +80,8 @@ CREATE TABLE IF NOT EXISTS gallery_drive_folders (
   gallery_id TEXT NOT NULL REFERENCES galleries(id) ON DELETE CASCADE,
   folder_id TEXT NOT NULL,
   folder_name TEXT NOT NULL DEFAULT '',
+  -- Gallery folder (gallery_sections) new files from this Drive folder land in.
+  section_id TEXT,
   last_synced_at TEXT,
   created_at TEXT NOT NULL
 );

@@ -6,7 +6,7 @@ import multer from 'multer';
 import { db } from '../db.js';
 import { env } from '../env.js';
 import { requireAdmin, timingSafeEqual } from '../auth.js';
-import { mapGallery, mapPhoto, mapGalleryDriveFolder } from '../lib/serialize.js';
+import { mapGallery, mapPhoto, mapGalleryDriveFolder, mapGallerySection } from '../lib/serialize.js';
 import {
   ensureGalleryMediaFolder,
   deleteMediaFileIfLocal,
@@ -90,6 +90,27 @@ function listPhotos(galleryId) {
     .map(mapPhoto);
 }
 
+function listSections(galleryId) {
+  return db
+    .prepare('SELECT * FROM gallery_sections WHERE gallery_id = ? ORDER BY sort_order ASC, created_at ASC')
+    .all(galleryId)
+    .map(mapGallerySection);
+}
+
+/**
+ * Validates a section_id from a request body against the gallery's own
+ * folders. Returns { value } (a section id, or null for "no folder"), or
+ * { error } if it names a folder of a different/nonexistent gallery.
+ * `undefined` input means "not specified" and yields { value: undefined }.
+ */
+function resolveSectionId(galleryId, raw) {
+  if (raw === undefined) return { value: undefined };
+  if (raw === null || raw === '') return { value: null };
+  if (typeof raw !== 'string') return { error: 'invalid_section_id' };
+  const row = db.prepare('SELECT 1 FROM gallery_sections WHERE id = ? AND gallery_id = ?').get(raw, galleryId);
+  return row ? { value: raw } : { error: 'invalid_section_id' };
+}
+
 // ---------------------------------------------------------------------------
 // Public routes
 // ---------------------------------------------------------------------------
@@ -116,6 +137,19 @@ publicGalleriesRouter.get('/galleries/:id/photos', (req, res) => {
   res.json(listPhotos(gallery.id));
 });
 
+// Optional folders ("Ordner") of a gallery. Same access rules as the photos
+// themselves: a protected gallery's folders only come with the unlock
+// response below, never from here.
+publicGalleriesRouter.get('/galleries/:id/sections', (req, res) => {
+  const gallery = getGalleryRow(req.params.id);
+  const unavailable = publicUnavailableReason(gallery);
+  if (unavailable) return sendUnavailable(res, unavailable);
+  if (gallery.is_protected) {
+    return res.status(401).json({ error: 'password_required' });
+  }
+  res.json(listSections(gallery.id));
+});
+
 publicGalleriesRouter.post('/galleries/:id/unlock', (req, res) => {
   const gallery = getGalleryRow(req.params.id);
   const unavailable = publicUnavailableReason(gallery);
@@ -125,7 +159,7 @@ publicGalleriesRouter.post('/galleries/:id/unlock', (req, res) => {
     .get(gallery.id);
   if (!secret) {
     // Not protected — behave like a normal fetch.
-    return res.json({ photos: listPhotos(gallery.id) });
+    return res.json({ photos: listPhotos(gallery.id), sections: listSections(gallery.id) });
   }
   const limiterKey = clientKey(req);
   const wait = unlockLimiter.blockedFor(limiterKey);
@@ -153,7 +187,7 @@ publicGalleriesRouter.post('/galleries/:id/unlock', (req, res) => {
   if (!matchesAdminPassword) {
     logActivity('gallery_unlock', { galleryId: gallery.id, galleryName: gallery.name });
   }
-  res.json({ photos: listPhotos(gallery.id) });
+  res.json({ photos: listPhotos(gallery.id), sections: listSections(gallery.id) });
 });
 
 publicGalleriesRouter.get('/gallery-links/:token', (req, res) => {
@@ -377,9 +411,11 @@ adminGalleriesRouter.post('/galleries/:id/media-upload', (req, res) => {
     const gallery = getGalleryRow(req.params.id);
     const files = req.files?.files ?? [];
     const posters = new Map((req.files?.posters ?? []).map((f) => [f.originalname, f]));
-    if (files.length === 0) {
-      posters.forEach((f) => deleteMediaFileIfLocal(`/media/${gallery?.media_folder}/${f.filename}`));
-      return res.status(400).json({ error: 'Keine Dateien erhalten.' });
+    // Optional target folder ("Ordner") inside the gallery, as a form field.
+    const section = resolveSectionId(gallery.id, req.body?.section_id);
+    if (files.length === 0 || section.error) {
+      [...files, ...posters.values()].forEach((f) => deleteMediaFileIfLocal(`/media/${gallery?.media_folder}/${f.filename}`));
+      return res.status(400).json({ error: section.error ? 'Unbekannter Ordner.' : 'Keine Dateien erhalten.' });
     }
 
     try {
@@ -387,8 +423,8 @@ adminGalleriesRouter.post('/galleries/:id/media-upload', (req, res) => {
         .prepare('SELECT COALESCE(MAX(sort_order), 0) AS max_order FROM gallery_photos WHERE gallery_id = ?')
         .get(gallery.id);
       const insertStmt = db.prepare(
-        `INSERT INTO gallery_photos (id, gallery_id, title, preview_url, original_url, sort_order, media_type, video_url, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO gallery_photos (id, gallery_id, title, preview_url, original_url, sort_order, media_type, video_url, section_id, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       );
       const now = new Date().toISOString();
       const destDir = path.join(env.mediaDir, gallery.media_folder);
@@ -423,6 +459,7 @@ adminGalleriesRouter.post('/galleries/:id/media-upload', (req, res) => {
           maxOrderRow.max_order + idx + 1,
           isVideo ? 'video' : 'photo',
           isVideo ? url : null,
+          section.value ?? null,
           now,
         );
         if (!isVideo) previewJobs.push({ id, filePath: file.path });
@@ -457,13 +494,15 @@ adminGalleriesRouter.post('/galleries/:id/photos', (req, res) => {
   if (!preview_url || !original_url) {
     return res.status(400).json({ error: 'preview_url und original_url sind erforderlich.' });
   }
+  const section = resolveSectionId(gallery.id, req.body?.section_id);
+  if (section.error) return res.status(400).json({ error: section.error });
   const maxOrderRow = db
     .prepare('SELECT COALESCE(MAX(sort_order), 0) AS max_order FROM gallery_photos WHERE gallery_id = ?')
     .get(gallery.id);
   const id = crypto.randomUUID();
   db.prepare(
-    `INSERT INTO gallery_photos (id, gallery_id, title, preview_url, original_url, sort_order, media_type, video_url, watermark_enabled, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO gallery_photos (id, gallery_id, title, preview_url, original_url, sort_order, media_type, video_url, watermark_enabled, section_id, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     id,
     gallery.id,
@@ -474,6 +513,7 @@ adminGalleriesRouter.post('/galleries/:id/photos', (req, res) => {
     media_type,
     media_type === 'video' ? video_url || original_url : null,
     watermark_enabled ? 1 : 0,
+    section.value ?? null,
     new Date().toISOString(),
   );
   res.status(201).json(mapPhoto(db.prepare('SELECT * FROM gallery_photos WHERE id = ?').get(id)));
@@ -555,6 +595,84 @@ adminGalleriesRouter.put('/galleries/:id/photos/watermark-all', (req, res) => {
   res.json({ ok: true, photos: listPhotos(gallery.id) });
 });
 
+// Bulk "In Ordner verschieben": { photoIds, section_id } (null = aus allen
+// Ordnern nehmen). Registered before /photos/:photoId so "section" isn't
+// taken for a photo id.
+adminGalleriesRouter.put('/galleries/:id/photos/section', (req, res) => {
+  const gallery = getGalleryRow(req.params.id);
+  if (!gallery) return res.status(404).json({ error: 'not_found' });
+  const ids = Array.isArray(req.body?.photoIds) ? req.body.photoIds.filter((id) => typeof id === 'string') : [];
+  if (ids.length === 0) return res.status(400).json({ error: 'missing_photo_ids' });
+  const section = resolveSectionId(gallery.id, req.body?.section_id ?? null);
+  if (section.error) return res.status(400).json({ error: section.error });
+  const placeholders = ids.map(() => '?').join(',');
+  const result = db
+    .prepare(`UPDATE gallery_photos SET section_id = ? WHERE gallery_id = ? AND id IN (${placeholders})`)
+    .run(section.value, gallery.id, ...ids);
+  res.json({ ok: true, updated: result.changes, photos: listPhotos(gallery.id) });
+});
+
+// ---------------------------------------------------------------------------
+// Optional folders ("Ordner") inside a gallery. Entirely optional: a gallery
+// without any just shows one flat grid as before.
+// ---------------------------------------------------------------------------
+
+adminGalleriesRouter.get('/galleries/:id/sections', (req, res) => {
+  if (!getGalleryRow(req.params.id)) return res.status(404).json({ error: 'not_found' });
+  res.json(listSections(req.params.id));
+});
+
+adminGalleriesRouter.post('/galleries/:id/sections', (req, res) => {
+  if (!getGalleryRow(req.params.id)) return res.status(404).json({ error: 'not_found' });
+  const name = String(req.body?.name ?? '').trim().slice(0, 100);
+  if (!name) return res.status(400).json({ error: 'Bitte einen Ordnernamen angeben.' });
+  const maxRow = db
+    .prepare('SELECT COALESCE(MAX(sort_order), 0) AS m FROM gallery_sections WHERE gallery_id = ?')
+    .get(req.params.id);
+  const id = crypto.randomUUID();
+  db.prepare('INSERT INTO gallery_sections (id, gallery_id, name, sort_order, created_at) VALUES (?, ?, ?, ?, ?)').run(
+    id,
+    req.params.id,
+    name,
+    maxRow.m + 1,
+    new Date().toISOString(),
+  );
+  res.status(201).json(mapGallerySection(db.prepare('SELECT * FROM gallery_sections WHERE id = ?').get(id)));
+});
+
+// Reorder folders: { sectionIds } in the new order.
+adminGalleriesRouter.put('/galleries/:id/sections/order', (req, res) => {
+  if (!getGalleryRow(req.params.id)) return res.status(404).json({ error: 'not_found' });
+  const ids = Array.isArray(req.body?.sectionIds) ? req.body.sectionIds.filter((id) => typeof id === 'string') : [];
+  const setOrder = db.prepare('UPDATE gallery_sections SET sort_order = ? WHERE id = ? AND gallery_id = ?');
+  ids.forEach((id, idx) => setOrder.run(idx + 1, id, req.params.id));
+  res.json(listSections(req.params.id));
+});
+
+adminGalleriesRouter.put('/galleries/:id/sections/:sectionId', (req, res) => {
+  const row = db
+    .prepare('SELECT * FROM gallery_sections WHERE id = ? AND gallery_id = ?')
+    .get(req.params.sectionId, req.params.id);
+  if (!row) return res.status(404).json({ error: 'not_found' });
+  const name = String(req.body?.name ?? row.name).trim().slice(0, 100);
+  if (!name) return res.status(400).json({ error: 'Bitte einen Ordnernamen angeben.' });
+  db.prepare('UPDATE gallery_sections SET name = ? WHERE id = ?').run(name, row.id);
+  res.json(mapGallerySection(db.prepare('SELECT * FROM gallery_sections WHERE id = ?').get(row.id)));
+});
+
+// Deleting a folder never deletes photos -- they just go back to "kein
+// Ordner" (and linked Drive folders targeting it fall back the same way).
+adminGalleriesRouter.delete('/galleries/:id/sections/:sectionId', (req, res) => {
+  const row = db
+    .prepare('SELECT * FROM gallery_sections WHERE id = ? AND gallery_id = ?')
+    .get(req.params.sectionId, req.params.id);
+  if (!row) return res.status(404).json({ error: 'not_found' });
+  db.prepare('UPDATE gallery_photos SET section_id = NULL WHERE section_id = ?').run(row.id);
+  db.prepare('UPDATE gallery_drive_folders SET section_id = NULL WHERE section_id = ?').run(row.id);
+  db.prepare('DELETE FROM gallery_sections WHERE id = ?').run(row.id);
+  res.json({ ok: true });
+});
+
 adminGalleriesRouter.put('/galleries/:id/photos/:photoId', (req, res) => {
   const photo = db
     .prepare('SELECT * FROM gallery_photos WHERE id = ? AND gallery_id = ?')
@@ -569,10 +687,13 @@ adminGalleriesRouter.put('/galleries/:id/photos/:photoId', (req, res) => {
     sort_order = photo.sort_order,
     watermark_enabled = !!photo.watermark_enabled,
   } = req.body ?? {};
+  const section = resolveSectionId(photo.gallery_id, req.body?.section_id);
+  if (section.error) return res.status(400).json({ error: section.error });
+  const sectionId = section.value === undefined ? photo.section_id : section.value;
   db.prepare(
-    `UPDATE gallery_photos SET title = ?, preview_url = ?, original_url = ?, video_url = ?, media_type = ?, sort_order = ?, watermark_enabled = ?
+    `UPDATE gallery_photos SET title = ?, preview_url = ?, original_url = ?, video_url = ?, media_type = ?, sort_order = ?, watermark_enabled = ?, section_id = ?
      WHERE id = ?`,
-  ).run(title, preview_url, original_url, video_url, media_type, sort_order, watermark_enabled ? 1 : 0, photo.id);
+  ).run(title, preview_url, original_url, video_url, media_type, sort_order, watermark_enabled ? 1 : 0, sectionId, photo.id);
   res.json(mapPhoto(db.prepare('SELECT * FROM gallery_photos WHERE id = ?').get(photo.id)));
 });
 
@@ -631,6 +752,8 @@ adminGalleriesRouter.post('/galleries/:id/drive-folders', async (req, res) => {
   if (!gallery) return res.status(404).json({ error: 'not_found' });
   const { folder_id, folder_name = '' } = req.body ?? {};
   if (!folder_id) return res.status(400).json({ error: 'missing_folder_id' });
+  const section = resolveSectionId(gallery.id, req.body?.section_id);
+  if (section.error) return res.status(400).json({ error: section.error });
 
   const already = db
     .prepare('SELECT 1 FROM gallery_drive_folders WHERE gallery_id = ? AND folder_id = ?')
@@ -639,8 +762,8 @@ adminGalleriesRouter.post('/galleries/:id/drive-folders', async (req, res) => {
 
   const id = crypto.randomUUID();
   db.prepare(
-    `INSERT INTO gallery_drive_folders (id, gallery_id, folder_id, folder_name, created_at) VALUES (?, ?, ?, ?, ?)`,
-  ).run(id, req.params.id, folder_id, folder_name, new Date().toISOString());
+    `INSERT INTO gallery_drive_folders (id, gallery_id, folder_id, folder_name, section_id, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
+  ).run(id, req.params.id, folder_id, folder_name, section.value ?? null, new Date().toISOString());
   const folderRef = db.prepare('SELECT * FROM gallery_drive_folders WHERE id = ?').get(id);
 
   try {
@@ -670,6 +793,21 @@ adminGalleriesRouter.post('/galleries/:id/drive-folders/:folderRefId/sync', asyn
   }
 });
 
+// Change which gallery folder a linked Drive folder feeds into. Moves the
+// photos it already mirrored in along with it, so the Drive folder and its
+// gallery folder stay one unit.
+adminGalleriesRouter.put('/galleries/:id/drive-folders/:folderRefId', (req, res) => {
+  const folderRef = db
+    .prepare('SELECT * FROM gallery_drive_folders WHERE id = ? AND gallery_id = ?')
+    .get(req.params.folderRefId, req.params.id);
+  if (!folderRef) return res.status(404).json({ error: 'not_found' });
+  const section = resolveSectionId(folderRef.gallery_id, req.body?.section_id ?? null);
+  if (section.error) return res.status(400).json({ error: section.error });
+  db.prepare('UPDATE gallery_drive_folders SET section_id = ? WHERE id = ?').run(section.value, folderRef.id);
+  db.prepare('UPDATE gallery_photos SET section_id = ? WHERE drive_folder_ref_id = ?').run(section.value, folderRef.id);
+  res.json(mapGalleryDriveFolder(db.prepare('SELECT * FROM gallery_drive_folders WHERE id = ?').get(folderRef.id)));
+});
+
 // Unlinking a folder also removes the photos it mirrored in -- "abmelden"
 // means this source and its content are gone from the gallery, not just
 // that future syncing stops.
@@ -683,4 +821,4 @@ adminGalleriesRouter.delete('/galleries/:id/drive-folders/:folderRefId', (req, r
   res.json({ ok: true, removedPhotos: result.changes });
 });
 
-export { getGalleryRow, isProtected, listPhotos };
+export { getGalleryRow, isProtected, listPhotos, listSections };

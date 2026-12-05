@@ -62,8 +62,8 @@ export async function syncDriveFolder(folderRef) {
   let nextSort = (maxSortRow?.m ?? 0) + 1;
 
   const insertStmt = db.prepare(
-    `INSERT INTO gallery_photos (id, gallery_id, title, preview_url, original_url, sort_order, media_type, video_url, drive_file_id, drive_folder_ref_id, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO gallery_photos (id, gallery_id, title, preview_url, original_url, sort_order, media_type, video_url, drive_file_id, drive_folder_ref_id, section_id, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
   const now = new Date().toISOString();
   let inserted = 0;
@@ -81,6 +81,7 @@ export async function syncDriveFolder(folderRef) {
       isVideo ? `${proxyBase}?file_id=${f.id}&size=full` : null,
       f.id,
       folderRef.id,
+      folderRef.section_id ?? null,
       now,
     );
     inserted += 1;

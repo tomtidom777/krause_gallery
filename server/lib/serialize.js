@@ -51,6 +51,7 @@ export function mapPhoto(row) {
     video_url: row.video_url,
     watermark_enabled: !!row.watermark_enabled,
     drive_synced: !!row.drive_file_id,
+    section_id: row.section_id ?? null,
     created_at: row.created_at,
   };
 }
@@ -62,7 +63,19 @@ export function mapGalleryDriveFolder(row) {
     gallery_id: row.gallery_id,
     folder_id: row.folder_id,
     folder_name: row.folder_name,
+    section_id: row.section_id ?? null,
     last_synced_at: row.last_synced_at,
+    created_at: row.created_at,
+  };
+}
+
+export function mapGallerySection(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    gallery_id: row.gallery_id,
+    name: row.name,
+    sort_order: row.sort_order,
     created_at: row.created_at,
   };
 }
