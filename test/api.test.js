@@ -304,3 +304,20 @@ test('folders of a protected gallery only come with a successful unlock', async 
   assert.equal(unlocked.status, 200);
   assert.deepEqual(unlocked.json.sections.map((s) => s.name), ['Privat']);
 });
+
+test('gallery order: new ones go first, manual order applies to admin and public lists', async () => {
+  const before = (await api('GET', '/api/admin/galleries', { admin: true })).json.map((g) => g.id);
+  const x = await createGallery({ name: 'Order X' });
+  const y = await createGallery({ name: 'Order Y' });
+  let admin = (await api('GET', '/api/admin/galleries', { admin: true })).json.map((g) => g.id);
+  assert.deepEqual(admin.slice(0, 2), [y.id, x.id], 'newest gallery is at the front');
+
+  const res = await api('PUT', '/api/admin/galleries/order', { admin: true, body: { galleryIds: [x.id, 'unknown', y.id] } });
+  assert.equal(res.status, 200);
+  admin = res.json.map((g) => g.id);
+  assert.deepEqual(admin, [x.id, y.id, ...before], 'given ids first, the rest keep their order');
+
+  const pub = (await api('GET', '/api/galleries')).json.map((g) => g.id);
+  assert.ok(pub.indexOf(x.id) < pub.indexOf(y.id), 'public overview follows the manual order');
+  assert.equal((await api('PUT', '/api/admin/galleries/order', { body: { galleryIds: [x.id] } })).status, 401);
+});

@@ -42,6 +42,9 @@ const ADMIN_GALLERY_SELECT = `
   FROM galleries g
 `;
 
+// Manual order (admin drag & drop), ties broken by event date like before.
+const GALLERY_ORDER = 'g.sort_order ASC, g.date DESC, g.created_at DESC';
+
 // Calendar date (YYYY-MM-DD) in the site's own timezone -- expires_at is a
 // plain date picked in the admin ("gültig bis"), meant inclusively: a gallery
 // with expires_at = 2026-12-31 is still reachable all of Dec 31st, German time.
@@ -121,7 +124,7 @@ publicGalleriesRouter.get('/galleries', (_req, res) => {
   // Unlisted galleries are still reachable (via their share link, or the
   // admin), they're just excluded from this public overview.
   const rows = db
-    .prepare(`${GALLERY_SELECT} WHERE g.published = 1 AND g.unlisted = 0 ORDER BY g.date DESC`)
+    .prepare(`${GALLERY_SELECT} WHERE g.published = 1 AND g.unlisted = 0 ORDER BY ${GALLERY_ORDER}`)
     .all()
     .filter((row) => !isExpired(row));
   res.json(rows.map(mapGallery));
@@ -207,7 +210,7 @@ export const adminGalleriesRouter = express.Router();
 adminGalleriesRouter.use(requireAdmin);
 
 adminGalleriesRouter.get('/galleries', (_req, res) => {
-  const rows = db.prepare(`${ADMIN_GALLERY_SELECT} ORDER BY g.date DESC`).all();
+  const rows = db.prepare(`${ADMIN_GALLERY_SELECT} ORDER BY ${GALLERY_ORDER}`).all();
   res.json(rows.map(mapGallery));
 });
 
@@ -229,9 +232,11 @@ adminGalleriesRouter.post('/galleries', (req, res) => {
   if (expiry === undefined) return res.status(400).json({ error: 'Ungültiges Ablaufdatum.' });
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
+  // A new gallery goes to the very front of the list.
+  const { first } = db.prepare('SELECT COALESCE(MIN(sort_order), 1) AS first FROM galleries').get();
   db.prepare(
-    `INSERT INTO galleries (id, name, date, venue, description, cover_url, published, unlisted, drive_folder_id, auto_cover_banner, expires_at, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO galleries (id, name, date, venue, description, cover_url, published, unlisted, drive_folder_id, auto_cover_banner, expires_at, sort_order, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     id,
     name,
@@ -244,10 +249,35 @@ adminGalleriesRouter.post('/galleries', (req, res) => {
     drive_folder_id || null,
     auto_cover_banner ? 1 : 0,
     expiry,
+    first - 1,
     now,
     now,
   );
   res.status(201).json(mapGallery(getGalleryRow(id)));
+});
+
+// Gallery order (admin drag & drop / "sortieren nach ..."): the full list of
+// gallery ids in their new order. Registered before /galleries/:id. Unknown
+// ids are ignored; galleries missing from the list keep their relative order
+// after the given ones.
+adminGalleriesRouter.put('/galleries/order', (req, res) => {
+  const ids = Array.isArray(req.body?.galleryIds) ? req.body.galleryIds.filter((id) => typeof id === 'string') : [];
+  if (ids.length === 0) return res.status(400).json({ error: 'missing_gallery_ids' });
+  const current = db.prepare(`SELECT g.id FROM galleries g ORDER BY ${GALLERY_ORDER}`).all().map((r) => r.id);
+  const known = new Set(current);
+  const wanted = [...new Set(ids)].filter((id) => known.has(id));
+  const wantedSet = new Set(wanted);
+  const finalOrder = [...wanted, ...current.filter((id) => !wantedSet.has(id))];
+  const setOrder = db.prepare('UPDATE galleries SET sort_order = ? WHERE id = ?');
+  db.exec('BEGIN');
+  try {
+    finalOrder.forEach((id, idx) => setOrder.run(idx + 1, id));
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+  res.json(db.prepare(`${ADMIN_GALLERY_SELECT} ORDER BY ${GALLERY_ORDER}`).all().map(mapGallery));
 });
 
 adminGalleriesRouter.put('/galleries/:id', (req, res) => {

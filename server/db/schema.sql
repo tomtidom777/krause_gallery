@@ -19,6 +19,9 @@ CREATE TABLE IF NOT EXISTS galleries (
   -- display cover instead (see first_photo_url in galleries.js's
   -- GALLERY_SELECT / ADMIN_GALLERY_SELECT).
   auto_cover_banner INTEGER NOT NULL DEFAULT 1,
+  -- Manual position in the admin list and the public overview (ascending;
+  -- set by drag & drop or "nach Erstellungsdatum sortieren" in the admin).
+  sort_order INTEGER NOT NULL DEFAULT 0,
   -- Optional "gültig bis" date (YYYY-MM-DD, inclusive, Europe/Berlin). Past
   -- it, the gallery is gone from every public endpoint (410 "expired").
   expires_at TEXT,

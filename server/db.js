@@ -66,6 +66,19 @@ ensureColumn('gallery_photos', 'taken_at', 'TEXT');
 ensureColumn('gallery_photos', 'section_id', 'TEXT');
 ensureColumn('gallery_drive_folders', 'section_id', 'TEXT');
 
+// Manual gallery order. On first boot after upgrading, seed it from the
+// order the lists used before (event date, newest first), so nothing visibly
+// moves until the admin reorders.
+{
+  const hadSortOrder = db.prepare('PRAGMA table_info(galleries)').all().some((c) => c.name === 'sort_order');
+  ensureColumn('galleries', 'sort_order', 'INTEGER NOT NULL DEFAULT 0');
+  if (!hadSortOrder) {
+    const rows = db.prepare('SELECT id FROM galleries ORDER BY date DESC, created_at DESC').all();
+    const set = db.prepare('UPDATE galleries SET sort_order = ? WHERE id = ?');
+    rows.forEach((row, idx) => set.run(idx + 1, row.id));
+  }
+}
+
 // One-time migration: the old model was one drive_folder_id column per
 // gallery; it's now a full gallery_drive_folders table (a gallery can
 // mirror several folders). Carries any existing single-folder link

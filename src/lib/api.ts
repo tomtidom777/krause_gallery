@@ -73,6 +73,7 @@ export type Gallery = {
   display_cover_url: string;
   /** Optional "gültig bis" date (YYYY-MM-DD, inclusive). */
   expires_at: string | null;
+  sort_order: number;
   photo_count?: number;
   share_token?: string;
 };
@@ -208,6 +209,7 @@ export const adminGalleriesApi = {
   create: (payload: Partial<Gallery>) => post<Gallery>('/admin/galleries', payload),
   update: (id: string, payload: Partial<Gallery>) => put<Gallery>(`/admin/galleries/${id}`, payload),
   remove: (id: string) => del<{ ok: true }>(`/admin/galleries/${id}`),
+  reorder: (galleryIds: string[]) => put<Gallery[]>('/admin/galleries/order', { galleryIds }),
   setPassword: (id: string, password: string) =>
     put<{ protected: boolean; password?: string }>(`/admin/galleries/${id}/password`, { password }),
   createLink: (id: string) => post<{ token: string }>(`/admin/galleries/${id}/link`),

@@ -10,8 +10,9 @@ import { AdminSiteSettings } from '@/components/AdminSiteSettings';
 import { AdminWatermark } from '@/components/AdminWatermark';
 import { AdminDriveCache } from '@/components/AdminDriveCache';
 import { AdminActivity } from '@/components/AdminActivity';
+import { AdminGalleryOrder } from '@/components/AdminGalleryOrder';
 import { CoverBanner } from '@/components/CoverBanner';
-import { Lock, EyeOff, LogOut, LayoutGrid, Briefcase, Eye, HardDrive, RefreshCw, Home, Link2, Copy, Check, Stamp, Bell } from 'lucide-react';
+import { Lock, EyeOff, LogOut, LayoutGrid, Briefcase, Eye, HardDrive, RefreshCw, Home, Link2, Copy, Check, Stamp, Bell, ArrowUpDown } from 'lucide-react';
 
 type Route = 'portfolio' | 'galleries' | 'about' | 'admin';
 type Tab = 'galleries' | 'portfolio' | 'drive' | 'site' | 'watermark' | 'activity';
@@ -35,6 +36,7 @@ export function Admin({
   const [loading, setLoading] = useState(true);
   const [editingGallery, setEditingGallery] = useState<Gallery | null>(null);
   const [showCreate, setShowCreate] = useState(false);
+  const [reordering, setReordering] = useState(false);
   const [managingPhotos, setManagingPhotos] = useState<Gallery | null>(null);
   const [driveConnected, setDriveConnected] = useState(false);
   const [driveChecking, setDriveChecking] = useState(false);
@@ -169,14 +171,30 @@ export function Admin({
 
         {tab === 'galleries' && (
           <>
-            <div className="flex items-center justify-between mb-6">
-              <h1 className="text-2xl font-light tracking-tight">Galerien verwalten</h1>
-              <button
-                onClick={() => setShowCreate(true)}
-                className="bg-stone-100 text-stone-900 px-5 py-2.5 rounded-lg text-sm font-medium tracking-wide hover:bg-white transition-colors"
-              >
-                Neue Galerie
-              </button>
+            <div className="flex items-center justify-between flex-wrap gap-3 mb-6">
+              <h1 className="text-2xl font-light tracking-tight">
+                {reordering ? 'Reihenfolge bearbeiten' : 'Galerien verwalten'}
+              </h1>
+              {!reordering && (
+                <div className="flex items-center gap-2">
+                  {galleries.length > 1 && (
+                    <button
+                      onClick={() => setReordering(true)}
+                      className="flex items-center gap-2 border border-white/15 text-stone-200 px-4 py-2.5 rounded-lg text-sm hover:bg-white/5 transition-colors"
+                    >
+                      <ArrowUpDown className="w-4 h-4" />
+                      <span className="hidden sm:inline">Reihenfolge bearbeiten</span>
+                      <span className="sm:hidden">Sortieren</span>
+                    </button>
+                  )}
+                  <button
+                    onClick={() => setShowCreate(true)}
+                    className="bg-stone-100 text-stone-900 px-5 py-2.5 rounded-lg text-sm font-medium tracking-wide hover:bg-white transition-colors"
+                  >
+                    Neue Galerie
+                  </button>
+                </div>
+              )}
             </div>
 
             {loading ? (
@@ -187,6 +205,8 @@ export function Admin({
               </div>
             ) : galleries.length === 0 ? (
               <p className="text-stone-500 text-sm">Noch keine Galerien vorhanden.</p>
+            ) : reordering ? (
+              <AdminGalleryOrder galleries={galleries} onChange={setGalleries} onDone={() => setReordering(false)} />
             ) : (
               <div className="space-y-3">
                 {galleries.map((g) => (

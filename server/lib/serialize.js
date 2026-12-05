@@ -33,6 +33,7 @@ export function mapGallery(row) {
     // Optional "gültig bis" date (YYYY-MM-DD, inclusive) -- past it, the
     // gallery disappears from every public endpoint (410 "expired").
     expires_at: row.expires_at ?? null,
+    sort_order: row.sort_order ?? 0,
     photo_count: row.photo_count ?? undefined,
     share_token: row.share_token ?? undefined,
   };

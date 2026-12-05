@@ -252,6 +252,20 @@ adding `md:flex-wrap` to the row container and `w-full` to the panels,
 which reliably forces a line break in a flex-wrap row regardless of how
 much space the preceding siblings used.
 
+## Gallery order
+Admin → Galerien → "Reihenfolge bearbeiten" (`AdminGalleryOrder.tsx`)
+switches the list into a sort mode: drag & drop at the grip (desktop),
+arrow buttons + "an den Anfang" (touch), and one-click presets (created
+newest/oldest first, gallery date newest/oldest first, name A–Z). Every
+change is saved at once with the full id list
+(`PUT /admin/galleries/order`, registered before `/galleries/:id`) into
+`galleries.sort_order`. The same order drives the admin list *and* the
+public galleries overview (`GALLERY_ORDER` in `server/routes/galleries.js`:
+`sort_order`, then event date desc). A new gallery is inserted at the very
+front. On the first boot after this shipped, `sort_order` was seeded from
+the previous order (event date, newest first — `server/db.js`), so nothing
+moved until the admin reorders.
+
 ## Gallery cover images
 Covers can be set three ways in the admin gallery dialog (`CoverImagePicker`):
 a pasted URL, a file uploaded from the admin's PC, or a Google Drive photo.
