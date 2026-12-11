@@ -755,16 +755,45 @@ herunterladen" (relabelled "Ordner herunterladen", ZIP named
 `<gallery>-<folder>`) all follow the active tab. Empty folders are never
 shown to visitors.
 
-Managed in the gallery's "Fotos" dialog (`AdminPhotos.tsx`, "Ordner"
-box at the top): create, rename (pencil), reorder (arrows), delete —
-deleting a folder **never deletes photos**, they just fall back to "kein
-Ordner" (`DELETE /admin/galleries/:id/sections/:sectionId`). A "Neue
-Fotos/Videos landen in" selector sets the target folder for every way of
-adding media (PC upload — sent as a `section_id` form field —, Drive
-picks, URL adds, and newly linked Drive folders). Each photo row gets a
-folder dropdown, and selected photos can be moved in bulk
-(`PUT /admin/galleries/:id/photos/section`, registered before
-`/photos/:photoId`). A linked Drive folder has its own target folder
+Managed in the gallery's "Fotos" dialog (`AdminPhotos.tsx`), which is
+built around drag & drop. A folder bar is pinned in the dialog's sticky
+header: "Alle" · each folder (with count) · "Ohne Ordner" · "+ Neuer
+Ordner". Every chip in it is a drop target, so it stays reachable while
+scrolling a long grid:
+- drag a photo tile onto a folder to move it there. If the tile is part
+  of the current selection, the whole selection moves (custom
+  "N Dateien" drag image). Dropping on "Ohne Ordner" takes photos out of
+  every folder, and dropping on "+ Neuer Ordner" asks for a name, creates
+  the folder and moves the photos into it in one go;
+- drag files from the PC onto a folder chip to upload straight into it,
+  or onto the upload zone/grid to upload into the folder that is open
+  (non-image/video files are skipped);
+- drag a folder chip onto another one to reorder folders.
+Clicking a chip opens that folder: the grid shows only its contents, and
+everything added from then on lands in it. That covers PC upload (sent as
+a `section_id` form field), Drive picks, links and newly linked Drive
+folders. This replaced a separate "Neue Fotos landen in" dropdown and the
+per-row folder dropdowns.
+
+The open folder's actions sit under the bar: rename (or double-click the
+chip), move left/right, delete. Deleting a folder **never deletes
+photos**; they fall back to "Ohne Ordner"
+(`DELETE /admin/galleries/:id/sections/:sectionId`).
+
+Photos show as a thumbnail grid:
+- click a tile to select it, shift+click to select a range;
+- drag a tile before or after another to reorder (an amber insertion bar
+  shows where it lands; a selected block moves together);
+- the ‹ › arrows under each tile are the touch fallback;
+- on devices without drag & drop, select tiles and use "In Ordner
+  verschieben …" in the toolbar (also offers "+ Neuer Ordner …").
+
+Moves are optimistic and saved through
+`PUT /admin/galleries/:id/photos/section`, which is registered before
+`/photos/:photoId`. The Google Drive / link sources sit in a collapsible
+"Google Drive & Link" panel under the upload zone. The dialog swallows
+stray file drops so a missed drop never makes the browser navigate to the
+file. A linked Drive folder has its own target folder
 (`gallery_drive_folders.section_id`, used by `syncDriveFolder()` for new
 files); changing it (`PUT .../drive-folders/:folderRefId`) also moves the
 photos it already mirrored in. Every `section_id` from a request is
@@ -788,8 +817,8 @@ video seek within it instead of switching photos. Same no-scale fix in
 `PortfolioSection.tsx`.
 
 ## Photo order: drag & drop, capture time
-`AdminPhotos.tsx` rows are draggable (HTML5 drag & drop, desktop; the
-arrow buttons remain for touch) and every reorder is saved in one request
+`AdminPhotos.tsx` tiles are draggable (HTML5 drag & drop, desktop; the
+‹ › arrows remain for touch) and every reorder is saved in one request
 (`PUT /admin/galleries/:id/photos/order` with the full id list) instead of
 one update per swapped pair. "Nach Aufnahmezeit sortieren"
 (`POST .../photos/sort-by-capture-time`, `server/lib/captureTime.js`) reads
