@@ -44,7 +44,8 @@ function triggerDownload(href: string, filename: string) {
 // instead, since fetch() enforces CORS and most third-party hosts don't
 // send the headers needed to allow it; the proxy fetches server-side,
 // where CORS doesn't apply at all, and hands the bytes back same-origin.
-function toFetchable(url: string): string {
+export function toFetchable(url: string): string {
+  if (url.startsWith("blob:") || url.startsWith("data:")) return url;
   try {
     const parsed = new URL(url, window.location.origin);
     if (parsed.origin === window.location.origin) return url;

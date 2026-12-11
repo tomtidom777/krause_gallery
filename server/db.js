@@ -65,6 +65,8 @@ ensureColumn('galleries', 'expires_at', 'TEXT');
 ensureColumn('gallery_photos', 'taken_at', 'TEXT');
 ensureColumn('gallery_photos', 'section_id', 'TEXT');
 ensureColumn('gallery_drive_folders', 'section_id', 'TEXT');
+ensureColumn('galleries', 'cover_source_url', "TEXT NOT NULL DEFAULT ''");
+ensureColumn('galleries', 'cover_crop', 'TEXT');
 
 // Manual gallery order. On first boot after upgrading, seed it from the
 // order the lists used before (event date, newest first), so nothing visibly

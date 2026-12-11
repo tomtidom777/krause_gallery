@@ -1,11 +1,25 @@
 import { useState } from 'react';
-import { uploadsApi, driveApi } from '@/lib/api';
-import { Link2, Upload, HardDrive, X } from 'lucide-react';
+import { uploadsApi, driveApi, type CoverCrop } from '@/lib/api';
+import { Link2, Upload, HardDrive, X, Crop } from 'lucide-react';
+import { CoverCropEditor } from '@/components/CoverCropEditor';
 import { CoverBanner } from '@/components/CoverBanner';
 import { openMediaPicker } from '@/lib/googleDrivePicker';
 import { DriveFolderPicker } from '@/components/DriveFolderPicker';
 
 type Tab = 'url' | 'upload' | 'drive';
+
+/** Set with a cropped cover: the uncropped original and the editor settings. */
+export type CoverCropInfo = { sourceUrl: string; crop: CoverCrop };
+
+type Editing = {
+  /** What the editor shows. */
+  src: string;
+  /** Original already stored somewhere (Drive, URL, earlier upload). */
+  sourceUrl?: string;
+  /** Fresh file from the PC, uploaded only once the admin confirms. */
+  file?: File;
+  crop?: CoverCrop | null;
+};
 
 export function CoverImagePicker({
   value,
@@ -16,9 +30,12 @@ export function CoverImagePicker({
   autoBanner,
   onAutoBannerChange,
   fallbackPreviewUrl,
+  cropInfo,
 }: {
   value: string;
-  onChange: (url: string) => void;
+  /** `info` is set for a cropped cover, omitted for an uncropped one. */
+  onChange: (url: string, info?: CoverCropInfo) => void;
+  cropInfo?: CoverCropInfo | null;
   name: string;
   venue: string;
   date: string;
@@ -38,18 +55,53 @@ export function CoverImagePicker({
   // The classic dropdown-based picker is the default (only needs the OAuth
   // connection, no separate API key) — the native Google Picker is opt-in.
   const [useClassicPicker, setUseClassicPicker] = useState(true);
+  const [editing, setEditing] = useState<Editing | null>(null);
+  const [fileInputKey, setFileInputKey] = useState(0);
 
-  const handleUpload = async (file: File | undefined) => {
+  const closeEditor = () => {
+    if (editing?.file) URL.revokeObjectURL(editing.src);
+    setEditing(null);
+    setFileInputKey((k) => k + 1);
+  };
+
+  // Every newly picked image goes through the crop editor first.
+  const handleUpload = (file: File | undefined) => {
     if (!file) return;
-    setUploading(true);
     setUploadError('');
-    try {
-      const { url } = await uploadsApi.upload(file);
-      onChange(url);
-    } catch (err) {
-      setUploadError(err instanceof Error ? err.message : 'Upload fehlgeschlagen.');
+    setEditing({ src: URL.createObjectURL(file), file });
+  };
+  const editPicked = (url: string) => setEditing({ src: url, sourceUrl: url });
+  // Re-open the crop of the current cover, from its original if it has one.
+  const editCurrent = () =>
+    cropInfo?.sourceUrl
+      ? setEditing({ src: cropInfo.sourceUrl, sourceUrl: cropInfo.sourceUrl, crop: cropInfo.crop })
+      : setEditing({ src: value, sourceUrl: value });
+
+  const confirmCrop = async (blob: Blob, crop: CoverCrop) => {
+    if (!editing) return;
+    const cropped = new File([blob], 'titelbild.jpg', { type: 'image/jpeg' });
+    const [source, result] = await Promise.all([
+      editing.file ? uploadsApi.upload(editing.file).then((r) => r.url) : Promise.resolve(editing.sourceUrl ?? ''),
+      uploadsApi.upload(cropped),
+    ]);
+    onChange(result.url, { sourceUrl: source, crop });
+    closeEditor();
+  };
+
+  const skipCrop = async () => {
+    if (!editing) return;
+    if (editing.file) {
+      setUploading(true);
+      try {
+        const { url } = await uploadsApi.upload(editing.file);
+        onChange(url);
+      } finally {
+        setUploading(false);
+      }
+    } else if (editing.sourceUrl) {
+      onChange(editing.sourceUrl);
     }
-    setUploading(false);
+    closeEditor();
   };
 
   const pickFromDrive = async () => {
@@ -57,7 +109,7 @@ export function CoverImagePicker({
     setDriveError('');
     try {
       const [file] = await openMediaPicker({ mediaFilter: 'image', multiple: false });
-      if (file) onChange(driveApi.imageUrl(file.id, 'full'));
+      if (file) editPicked(driveApi.imageUrl(file.id, 'full'));
     } catch (err) {
       setDriveError(err instanceof Error ? err.message : 'Auswahl fehlgeschlagen.');
       setUseClassicPicker(true);
@@ -69,8 +121,8 @@ export function CoverImagePicker({
     <div>
       <label className="text-xs text-stone-400 tracking-wide uppercase block mb-1.5">Titelbild</label>
 
-      {/* Live preview */}
-      <div className="mb-3 rounded-lg overflow-hidden h-36">
+      {/* Live preview, in the 4:5 format of the public gallery card */}
+      <div className="mb-3 rounded-lg overflow-hidden aspect-[4/5] w-40 bg-black/40">
         {value ? (
           <img src={value} alt="" className="w-full h-full object-cover" />
         ) : !autoBanner && fallbackPreviewUrl ? (
@@ -81,13 +133,22 @@ export function CoverImagePicker({
       </div>
 
       {value && (
-        <button
-          type="button"
-          onClick={() => onChange('')}
-          className="text-xs text-stone-400 hover:text-red-400 flex items-center gap-1 mb-3 transition-colors"
-        >
-          <X className="w-3.5 h-3.5" /> Titelbild entfernen
-        </button>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mb-3">
+          <button
+            type="button"
+            onClick={editCurrent}
+            className="text-xs text-stone-200 hover:text-white flex items-center gap-1 transition-colors"
+          >
+            <Crop className="w-3.5 h-3.5" /> Zuschneiden & bearbeiten
+          </button>
+          <button
+            type="button"
+            onClick={() => onChange('')}
+            className="text-xs text-stone-400 hover:text-red-400 flex items-center gap-1 transition-colors"
+          >
+            <X className="w-3.5 h-3.5" /> Titelbild entfernen
+          </button>
+        </div>
       )}
 
       <label className="flex items-center gap-2 text-xs text-stone-400 cursor-pointer mb-1">
@@ -131,12 +192,14 @@ export function CoverImagePicker({
       {tab === 'upload' && (
         <div className="space-y-2">
           <input
+            key={fileInputKey}
             type="file"
             accept="image/png,image/jpeg,image/webp,image/gif"
             disabled={uploading}
             onChange={(e) => handleUpload(e.target.files?.[0])}
             className="block w-full text-sm text-stone-400 file:mr-3 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-medium file:bg-stone-100 file:text-stone-900 hover:file:bg-white file:cursor-pointer cursor-pointer"
           />
+          <p className="text-xs text-stone-500">Nach der Auswahl kannst du das Bild zuschneiden und anpassen.</p>
           {uploading && <p className="text-xs text-stone-400">Lädt hoch …</p>}
           {uploadError && <p className="text-xs text-red-400">{uploadError}</p>}
         </div>
@@ -151,7 +214,7 @@ export function CoverImagePicker({
                 mediaFilter="image"
                 size="full"
                 buttonLabel="Als Titelbild verwenden"
-                onPick={(url) => onChange(url)}
+                onPick={(url) => editPicked(url)}
               />
               <button
                 type="button"
@@ -177,6 +240,20 @@ export function CoverImagePicker({
             </p>
           )}
         </div>
+      )}
+
+      {editing && (
+        <CoverCropEditor
+          src={editing.src}
+          initialCrop={editing.crop}
+          name={name}
+          meta={[date ? new Date(date).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' }) : '', venue]
+            .filter(Boolean)
+            .join(' · ')}
+          onCancel={closeEditor}
+          onConfirm={confirmCrop}
+          onSkip={skipCrop}
+        />
       )}
     </div>
   );

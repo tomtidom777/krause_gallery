@@ -1,6 +1,15 @@
 // Shared row -> JSON mapping helpers. SQLite has no native boolean type, so
 // `published`/flags are stored as 0/1 and converted to real booleans here.
 
+function parseJson(value) {
+  if (!value) return null;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return null;
+  }
+}
+
 export function mapGallery(row) {
   if (!row) return null;
   return {
@@ -34,6 +43,10 @@ export function mapGallery(row) {
     // gallery disappears from every public endpoint (410 "expired").
     expires_at: row.expires_at ?? null,
     sort_order: row.sort_order ?? 0,
+    // Cover crop: the uncropped original + editor settings ('' / null for
+    // an uncropped cover), so the admin can re-open the crop later.
+    cover_source_url: row.cover_source_url ?? '',
+    cover_crop: parseJson(row.cover_crop),
     photo_count: row.photo_count ?? undefined,
     share_token: row.share_token ?? undefined,
   };

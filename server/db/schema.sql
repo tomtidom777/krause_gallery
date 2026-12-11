@@ -22,6 +22,12 @@ CREATE TABLE IF NOT EXISTS galleries (
   -- Manual position in the admin list and the public overview (ascending;
   -- set by drag & drop or "nach Erstellungsdatum sortieren" in the admin).
   sort_order INTEGER NOT NULL DEFAULT 0,
+  -- Cover cropping (CoverCropEditor.tsx): cover_url is the rendered 4:5
+  -- crop; cover_source_url the uncropped original it was cut from, and
+  -- cover_crop the editor settings (JSON), so "Zuschneiden & bearbeiten"
+  -- can reopen exactly where it left off. Both empty for an uncropped cover.
+  cover_source_url TEXT NOT NULL DEFAULT '',
+  cover_crop TEXT,
   -- Optional "gültig bis" date (YYYY-MM-DD, inclusive, Europe/Berlin). Past
   -- it, the gallery is gone from every public endpoint (410 "expired").
   expires_at TEXT,

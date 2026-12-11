@@ -74,8 +74,27 @@ export type Gallery = {
   /** Optional "gültig bis" date (YYYY-MM-DD, inclusive). */
   expires_at: string | null;
   sort_order: number;
+  /** Uncropped original a cropped cover was cut from ('' = not cropped). */
+  cover_source_url: string;
+  /** Editor settings of the cover crop, to reopen it where it left off. */
+  cover_crop: CoverCrop | null;
   photo_count?: number;
   share_token?: string;
+};
+
+export type CoverCrop = {
+  /** Point of the (rotated) source shown at the frame centre, 0..1. */
+  cx: number;
+  cy: number;
+  /** 1 = the image just covers the frame. */
+  zoom: number;
+  /** Quarter turns clockwise, 0..3. */
+  rotation: number;
+  flipX: boolean;
+  /** 1 = unchanged. */
+  brightness: number;
+  contrast: number;
+  saturation: number;
 };
 
 export type GalleryPhoto = {

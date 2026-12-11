@@ -308,6 +308,29 @@ promises, rather than only showing that lettering in the admin dialog's
 own preview (`CoverImagePicker`) and nowhere the visiting public actually
 sees.
 
+## Cover crop ("Zuschneiden & bearbeiten")
+Every image picked as a gallery cover (PC upload, Drive pick) first opens
+`CoverCropEditor.tsx`: a fixed **4:5** frame — the exact format of the
+public gallery card (`GalleryCard` in `Portal.tsx`) — with drag to move,
+zoom (slider, mouse wheel, two-finger pinch), rotate 90° left/right,
+mirror, and brightness/contrast/saturation sliders, plus an optional
+preview of the card's own name/date caption. "Ohne Zuschnitt übernehmen"
+uses the image as it is. The result is rendered client-side on a
+`<canvas>` (max 1200×1500 JPEG, smaller if the source has fewer pixels;
+`ctx.filter` for the adjustments, with a manual pixel fallback for Safari
+< 18) and uploaded via `/api/admin/uploads` like any cover — no server-side
+image processing. Foreign image URLs are loaded through
+`/api/download-proxy` (`toFetchable()`) so the canvas isn't tainted.
+
+The crop is non-destructive: `galleries.cover_source_url` keeps the
+uncropped original (a PC file is uploaded once as that original) and
+`galleries.cover_crop` the editor settings (JSON, sanitised by
+`normalizeCrop()` in `server/routes/galleries.js`), so "Zuschneiden &
+bearbeiten" under the cover preview reopens the editor exactly where it
+was left. A cover set without cropping (pasted URL, "Ohne Zuschnitt")
+clears both; an unrelated gallery edit keeps them. Previously rendered
+crops stay in `data/uploads/` (not cleaned up).
+
 ## Google Drive integration (optional)
 The admin area's "Google Drive" tab lets you import photos/videos from Drive
 folders. It's optional — the app works fully without it.

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { adminGalleriesApi } from '@/lib/api';
 import type { Gallery } from '@/lib/api';
 import { X, Lock, Unlock, EyeOff, Eye, Copy, Check, CalendarClock } from 'lucide-react';
-import { CoverImagePicker } from '@/components/CoverImagePicker';
+import { CoverImagePicker, type CoverCropInfo } from '@/components/CoverImagePicker';
 
 export function AdminGalleryModal({
   gallery,
@@ -19,6 +19,11 @@ export function AdminGalleryModal({
   const [venue, setVenue] = useState(gallery?.venue ?? '');
   const [description, setDescription] = useState(gallery?.description ?? '');
   const [coverUrl, setCoverUrl] = useState(gallery?.cover_url ?? '');
+  const [coverCropInfo, setCoverCropInfo] = useState<CoverCropInfo | null>(
+    gallery?.cover_source_url && gallery.cover_crop
+      ? { sourceUrl: gallery.cover_source_url, crop: gallery.cover_crop }
+      : null,
+  );
   const [autoCoverBanner, setAutoCoverBanner] = useState(gallery?.auto_cover_banner ?? true);
   const [published, setPublished] = useState(gallery?.published ?? false);
   const [unlisted, setUnlisted] = useState(gallery?.unlisted ?? false);
@@ -56,6 +61,8 @@ export function AdminGalleryModal({
         venue,
         description,
         cover_url: coverUrl,
+        cover_source_url: coverCropInfo?.sourceUrl ?? '',
+        cover_crop: coverCropInfo?.crop ?? null,
         published,
         unlisted,
         auto_cover_banner: autoCoverBanner,
@@ -110,7 +117,11 @@ export function AdminGalleryModal({
           </Field>
           <CoverImagePicker
             value={coverUrl}
-            onChange={setCoverUrl}
+            onChange={(url, info) => {
+              setCoverUrl(url);
+              setCoverCropInfo(url && info ? info : null);
+            }}
+            cropInfo={coverCropInfo}
             name={name}
             venue={venue}
             date={date}

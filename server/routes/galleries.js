@@ -73,6 +73,20 @@ function sendUnavailable(res, reason) {
   return res.status(reason === 'expired' ? 410 : 404).json({ error: reason });
 }
 
+// Editor settings of a cropped cover (CoverCropEditor.tsx), stored as JSON.
+// Only known keys with finite numbers/booleans are kept; anything else
+// clears it.
+const CROP_KEYS = ['cx', 'cy', 'zoom', 'rotation', 'flipX', 'brightness', 'contrast', 'saturation'];
+function normalizeCrop(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const out = {};
+  for (const key of CROP_KEYS) {
+    const v = value[key];
+    if (typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v))) out[key] = v;
+  }
+  return Object.keys(out).length ? JSON.stringify(out) : null;
+}
+
 function normalizeExpiry(value) {
   if (value === null || value === undefined || value === '') return null;
   return /^\d{4}-\d{2}-\d{2}$/.test(String(value)) ? String(value) : undefined;
@@ -226,6 +240,8 @@ adminGalleriesRouter.post('/galleries', (req, res) => {
     drive_folder_id = null,
     auto_cover_banner = true,
     expires_at = null,
+    cover_source_url = '',
+    cover_crop = null,
   } = req.body ?? {};
   if (!name || !date) return res.status(400).json({ error: 'name und date sind erforderlich.' });
   const expiry = normalizeExpiry(expires_at);
@@ -235,8 +251,8 @@ adminGalleriesRouter.post('/galleries', (req, res) => {
   // A new gallery goes to the very front of the list.
   const { first } = db.prepare('SELECT COALESCE(MIN(sort_order), 1) AS first FROM galleries').get();
   db.prepare(
-    `INSERT INTO galleries (id, name, date, venue, description, cover_url, published, unlisted, drive_folder_id, auto_cover_banner, expires_at, sort_order, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO galleries (id, name, date, venue, description, cover_url, cover_source_url, cover_crop, published, unlisted, drive_folder_id, auto_cover_banner, expires_at, sort_order, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     id,
     name,
@@ -244,6 +260,8 @@ adminGalleriesRouter.post('/galleries', (req, res) => {
     venue,
     description,
     cover_url,
+    cover_url ? String(cover_source_url || '') : '',
+    cover_url ? normalizeCrop(cover_crop) : null,
     published ? 1 : 0,
     unlisted ? 1 : 0,
     drive_folder_id || null,
@@ -297,8 +315,26 @@ adminGalleriesRouter.put('/galleries/:id', (req, res) => {
   } = req.body ?? {};
   const expiry = normalizeExpiry(expires_at);
   if (expiry === undefined) return res.status(400).json({ error: 'Ungültiges Ablaufdatum.' });
+  // Crop info follows the cover: taken from the request when sent, kept when
+  // not sent and the cover is unchanged, cleared otherwise / without a cover.
+  const body = req.body ?? {};
+  const coverUnchanged = cover_url === existing.cover_url;
+  const sourceUrl = !cover_url
+    ? ''
+    : 'cover_source_url' in body
+      ? String(body.cover_source_url || '')
+      : coverUnchanged
+        ? existing.cover_source_url ?? ''
+        : '';
+  const crop = !cover_url
+    ? null
+    : 'cover_crop' in body
+      ? normalizeCrop(body.cover_crop)
+      : coverUnchanged
+        ? existing.cover_crop ?? null
+        : null;
   db.prepare(
-    `UPDATE galleries SET name = ?, date = ?, venue = ?, description = ?, cover_url = ?, published = ?, unlisted = ?, drive_folder_id = ?, auto_cover_banner = ?, expires_at = ?, updated_at = ?
+    `UPDATE galleries SET name = ?, date = ?, venue = ?, description = ?, cover_url = ?, cover_source_url = ?, cover_crop = ?, published = ?, unlisted = ?, drive_folder_id = ?, auto_cover_banner = ?, expires_at = ?, updated_at = ?
      WHERE id = ?`,
   ).run(
     name,
@@ -306,6 +342,8 @@ adminGalleriesRouter.put('/galleries/:id', (req, res) => {
     venue,
     description,
     cover_url,
+    sourceUrl,
+    crop,
     published ? 1 : 0,
     unlisted ? 1 : 0,
     drive_folder_id || null,

@@ -321,3 +321,30 @@ test('gallery order: new ones go first, manual order applies to admin and public
   assert.ok(pub.indexOf(x.id) < pub.indexOf(y.id), 'public overview follows the manual order');
   assert.equal((await api('PUT', '/api/admin/galleries/order', { body: { galleryIds: [x.id] } })).status, 401);
 });
+
+test('cover crop: source + settings are stored, kept and cleared with the cover', async () => {
+  const crop = { cx: 0.4, cy: 0.6, zoom: 1.5, rotation: 1, flipX: true, brightness: 1.1, contrast: 1, saturation: 0.9, evil: 'x' };
+  const gallery = await createGallery({ name: 'Cover', cover_url: '/uploads/crop.jpg', cover_source_url: '/uploads/orig.jpg', cover_crop: crop });
+  assert.equal(gallery.cover_source_url, '/uploads/orig.jpg');
+  const { evil, ...clean } = crop;
+  assert.equal(evil, 'x');
+  assert.deepEqual(gallery.cover_crop, clean, 'unknown keys are dropped');
+
+  // Unrelated edit keeps the crop info.
+  let res = await api('PUT', `/api/admin/galleries/${gallery.id}`, { admin: true, body: { name: 'Cover 2' } });
+  assert.deepEqual(res.json.cover_crop, clean);
+  assert.equal(res.json.cover_source_url, '/uploads/orig.jpg');
+
+  // A new cover without crop info clears it.
+  res = await api('PUT', `/api/admin/galleries/${gallery.id}`, { admin: true, body: { cover_url: 'https://example.com/a.jpg' } });
+  assert.equal(res.json.cover_source_url, '');
+  assert.equal(res.json.cover_crop, null);
+
+  // Removing the cover clears it even if sent.
+  res = await api('PUT', `/api/admin/galleries/${gallery.id}`, {
+    admin: true,
+    body: { cover_url: '', cover_source_url: '/uploads/orig.jpg', cover_crop: crop },
+  });
+  assert.equal(res.json.cover_source_url, '');
+  assert.equal(res.json.cover_crop, null);
+});
