@@ -771,12 +771,19 @@ A gallery can optionally be split into named folders (e.g. "Trauung",
 "Feier", "Videos") — `gallery_sections` (id, gallery_id, name, sort_order)
 plus a nullable `gallery_photos.section_id`. Without any folder, nothing
 changes: one flat grid, exactly as before. With folders, the public
-gallery (`GalleryView.tsx`) shows folder tabs above the grid ("Alle" +
-each non-empty folder with its count + "Weitere" for photos in no folder,
-only if there are any); the grid, the lightbox's prev/next, and "Alle
-herunterladen" (relabelled "Ordner herunterladen", ZIP named
-`<gallery>-<folder>`) all follow the active tab. Empty folders are never
-shown to visitors.
+gallery (`GalleryView.tsx`) opens on a folder overview (`FolderOverview`):
+one card per non-empty folder (first photo as thumbnail, watermarked if
+that photo is, plus photo/video counts) and a "Weitere" card for photos in
+no folder, if any. The visitor picks a folder first; "Alle N Dateien auf
+einmal anzeigen" below the cards still shows everything at once. This
+replaced a tab bar that defaulted to "Alle", which showed e.g. a folder of
+watermarked copies and one of the clean originals mixed together, every
+photo twice. Inside a folder, "← Alle Ordner" goes back to the overview;
+the grid, the lightbox's prev/next, and "Alle herunterladen" (relabelled
+"Ordner herunterladen", ZIP named `<gallery>-<folder>`) all follow the
+open folder. Empty folders are never shown to visitors, and with only one
+thing to choose (a single folder, no loose photos) the overview is
+skipped and the gallery shows as one grid.
 
 Managed in the gallery's "Fotos" dialog (`AdminPhotos.tsx`), which is
 built around drag & drop. A folder bar is pinned in the dialog's sticky

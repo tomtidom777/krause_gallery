@@ -32,8 +32,9 @@ export function GalleryView({ gallery, onBack }: { gallery: Gallery; onBack: () 
   const [allPhotos, setPhotos] = useState<GalleryPhoto[]>([]);
   // Optional folders ("Ordner") -- with none, the gallery is one flat grid.
   const [sections, setSections] = useState<GallerySection[]>([]);
-  // 'all' | a section id | NO_SECTION (photos not in any folder)
-  const [activeSection, setActiveSection] = useState<string>('all');
+  // null = folder overview (pick a folder first) | 'all' | a section id |
+  // NO_SECTION (photos not in any folder)
+  const [activeSection, setActiveSection] = useState<string | null>(null);
   const [loadingPhotos, setLoadingPhotos] = useState(true);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -64,19 +65,33 @@ export function GalleryView({ gallery, onBack }: { gallery: Gallery; onBack: () 
     allPhotos.filter((p) => (id === NO_SECTION ? !p.section_id || !sectionIds.has(p.section_id) : p.section_id === id)).length;
   const visibleSections = sections.filter((s) => countIn(s.id) > 0);
   const looseCount = visibleSections.length > 0 ? countIn(NO_SECTION) : 0;
-  const showFolders = visibleSections.length > 0;
-  const currentSection =
-    activeSection === 'all' || activeSection === NO_SECTION || visibleSections.some((s) => s.id === activeSection)
+  // Folders only make sense with at least two things to choose between
+  // (a single folder without loose photos is just shown as the gallery).
+  const showFolders = visibleSections.length + (looseCount > 0 ? 1 : 0) >= 2;
+  const currentSection: string | null = !showFolders
+    ? 'all'
+    : activeSection === null ||
+        activeSection === 'all' ||
+        (activeSection === NO_SECTION && looseCount > 0) ||
+        visibleSections.some((s) => s.id === activeSection)
       ? activeSection
-      : 'all';
+      : null;
+  const folderOverview = currentSection === null;
+  const photosIn = (id: string) =>
+    id === NO_SECTION
+      ? allPhotos.filter((p) => !p.section_id || !sectionIds.has(p.section_id))
+      : allPhotos.filter((p) => p.section_id === id);
+  const openFolder = (id: string | null) => {
+    setActiveSection(id);
+    setSelected(new Set());
+    setLightboxIndex(null);
+    setDownloadNote('');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
   const photos =
-    !showFolders || currentSection === 'all'
-      ? allPhotos
-      : currentSection === NO_SECTION
-        ? allPhotos.filter((p) => !p.section_id || !sectionIds.has(p.section_id))
-        : allPhotos.filter((p) => p.section_id === currentSection);
+    currentSection === null ? [] : currentSection === 'all' ? allPhotos : photosIn(currentSection);
   const currentSectionName =
-    !showFolders || currentSection === 'all'
+    currentSection === null || currentSection === 'all'
       ? null
       : currentSection === NO_SECTION
         ? 'Weitere'
@@ -251,35 +266,36 @@ export function GalleryView({ gallery, onBack }: { gallery: Gallery; onBack: () 
             )}
           </div>
 
+          {folderOverview ? (
+            <FolderOverview
+              folders={[
+                ...visibleSections.map((sec) => ({ id: sec.id, name: sec.name, photos: photosIn(sec.id) })),
+                ...(looseCount > 0 ? [{ id: NO_SECTION, name: 'Weitere', photos: photosIn(NO_SECTION) }] : []),
+              ]}
+              totalCount={allPhotos.length}
+              isWatermarked={isPhotoWatermarked}
+              siteSettings={siteSettings}
+              onOpen={openFolder}
+            />
+          ) : (
+          <>
           {showFolders && (
-            <div className="flex gap-2 overflow-x-auto pb-2 mb-6 -mx-1 px-1" role="tablist" aria-label="Ordner">
-              {[
-                { id: 'all', name: 'Alle', count: allPhotos.length },
-                ...visibleSections.map((s) => ({ id: s.id, name: s.name, count: countIn(s.id) })),
-                ...(looseCount > 0 ? [{ id: NO_SECTION, name: 'Weitere', count: looseCount }] : []),
-              ].map((tab) => {
-                const active = currentSection === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => {
-                      setActiveSection(tab.id);
-                      setLightboxIndex(null);
-                    }}
-                    className={`flex-shrink-0 whitespace-nowrap flex items-center gap-2 px-4 py-2 rounded-full border text-sm transition-colors ${
-                      active
-                        ? 'bg-stone-100 text-stone-900 border-stone-100'
-                        : 'border-white/15 text-stone-300 hover:border-white/30 hover:text-white'
-                    }`}
-                  >
-                    {tab.id !== 'all' && <Folder className="w-3.5 h-3.5" />}
-                    {tab.name}
-                    <span className="text-stone-500">{tab.count}</span>
-                  </button>
-                );
-              })}
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mb-6">
+              <button
+                onClick={() => openFolder(null)}
+                className="flex items-center gap-2 text-sm text-stone-300 hover:text-white border border-white/15 hover:border-white/30 rounded-full px-4 py-2 transition-colors"
+              >
+                <ArrowLeft className="w-4 h-4" /> Alle Ordner
+              </button>
+              <h2 className="flex items-center gap-2 text-xl font-light">
+                {currentSection === 'all' ? (
+                  'Alle Fotos'
+                ) : (
+                  <>
+                    <Folder className="w-5 h-5 text-stone-400" /> {currentSectionName}
+                  </>
+                )}
+              </h2>
             </div>
           )}
 
@@ -428,6 +444,8 @@ export function GalleryView({ gallery, onBack }: { gallery: Gallery; onBack: () 
               );
             })}
           </div>
+          </>
+          )}
         </>
       )}
 
@@ -445,6 +463,86 @@ export function GalleryView({ gallery, onBack }: { gallery: Gallery; onBack: () 
         />
       )}
     </section>
+  );
+}
+
+type FolderEntry = { id: string; name: string; photos: GalleryPhoto[] };
+
+/**
+ * Entry screen of a gallery with folders: pick a folder first, so e.g. a
+ * folder of watermarked copies and one of the clean originals never show
+ * up mixed (and every photo twice). "Alle Fotos" is still offered.
+ */
+function FolderOverview({
+  folders,
+  totalCount,
+  isWatermarked,
+  siteSettings,
+  onOpen,
+}: {
+  folders: FolderEntry[];
+  totalCount: number;
+  isWatermarked: (photo: GalleryPhoto) => boolean;
+  siteSettings: SiteSettings | null;
+  onOpen: (id: string) => void;
+}) {
+  return (
+    <div>
+      <p className="text-sm text-stone-400 mb-5">Wähle einen Ordner:</p>
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4" aria-label="Ordner">
+        {folders.map((folder) => {
+          const cover = folder.photos.find((p) => p.media_type !== 'video') ?? folder.photos[0];
+          const marked = cover ? isWatermarked(cover) : false;
+          const videos = folder.photos.filter((p) => p.media_type === 'video').length;
+          const images = folder.photos.length - videos;
+          return (
+            <button
+              key={folder.id}
+              onClick={() => onOpen(folder.id)}
+              data-folder={folder.name}
+              className="group text-left rounded-xl overflow-hidden border border-white/10 hover:border-white/30 bg-white/[0.03] transition-colors"
+            >
+              <div className="relative aspect-[4/3] bg-white/5 overflow-hidden">
+                {cover &&
+                  (cover.media_type === 'video' ? (
+                    <video
+                      {...videoSourceProps(cover)}
+                      muted
+                      playsInline
+                      className="absolute inset-0 w-full h-full object-cover pointer-events-none"
+                    />
+                  ) : (
+                    <ProtectedImage
+                      protect={marked}
+                      src={cover.preview_url}
+                      alt=""
+                      loading="lazy"
+                      className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+                    />
+                  ))}
+                {marked && siteSettings && <WatermarkOverlay settings={siteSettings} />}
+                <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent pointer-events-none" />
+                <Folder className="absolute top-3 left-3 w-5 h-5 text-white/90 drop-shadow pointer-events-none" />
+              </div>
+              <div className="px-4 py-3">
+                <p className="text-stone-100 font-medium leading-snug line-clamp-2 break-words">{folder.name}</p>
+                <p className="text-xs text-stone-500 mt-0.5">
+                  {[images ? `${images} ${images === 1 ? 'Foto' : 'Fotos'}` : '', videos ? `${videos} ${videos === 1 ? 'Video' : 'Videos'}` : '']
+                    .filter(Boolean)
+                    .join(' · ')}
+                </p>
+              </div>
+            </button>
+          );
+        })}
+      </div>
+      <button
+        onClick={() => onOpen('all')}
+        className="mt-6 text-sm text-stone-400 hover:text-white underline underline-offset-4 transition-colors"
+      >
+        Alle {totalCount} Dateien auf einmal anzeigen
+      </button>
+    </div>
   );
 }
 
