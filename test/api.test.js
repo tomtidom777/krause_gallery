@@ -348,3 +348,36 @@ test('cover crop: source + settings are stored, kept and cleared with the cover'
   assert.equal(res.json.cover_source_url, '');
   assert.equal(res.json.cover_crop, null);
 });
+
+test('portfolio folders + captions: create, move, reorder, delete keeps images', async () => {
+  const f1 = (await api('POST', '/api/admin/portfolio/folders', { admin: true, body: { name: 'Video' } })).json;
+  const f2 = (await api('POST', '/api/admin/portfolio/folders', { admin: true, body: { name: 'Konzerte' } })).json;
+  assert.equal((await api('POST', '/api/admin/portfolio/folders', { body: { name: 'x' } })).status, 401);
+
+  const add = (body) => api('POST', '/api/admin/portfolio/images', { admin: true, body: { image_url: '/uploads/a.jpg', ...body } });
+  const a = (await add({ title: 'IMG_1', caption: 'Anna · Kassel', folder_id: f2.id })).json;
+  const b = (await add({ title: 'IMG_2' })).json;
+  assert.equal(a.folder_id, f2.id);
+  assert.equal(a.caption, 'Anna · Kassel');
+  assert.equal(b.folder_id, null);
+  assert.equal((await add({ folder_id: 'nope' })).status, 400);
+
+  let res = await api('PUT', '/api/admin/portfolio/images/folder', { admin: true, body: { imageIds: [b.id], folder_id: f1.id } });
+  assert.equal(res.json.images.find((i) => i.id === b.id).folder_id, f1.id);
+
+  res = await api('PUT', `/api/admin/portfolio/images/${a.id}`, { admin: true, body: { caption: 'Ben' } });
+  assert.equal(res.json.caption, 'Ben');
+  assert.equal(res.json.folder_id, f2.id, 'unrelated update keeps the folder');
+
+  res = await api('PUT', '/api/admin/portfolio/images/order', { admin: true, body: { imageIds: [b.id, a.id] } });
+  const ids = res.json.images.map((i) => i.id);
+  assert.ok(ids.indexOf(b.id) < ids.indexOf(a.id));
+
+  res = await api('PUT', '/api/admin/portfolio/folders/order', { admin: true, body: { folderIds: [f2.id, f1.id] } });
+  assert.deepEqual(res.json.map((f) => f.name).slice(0, 2), ['Konzerte', 'Video']);
+
+  assert.equal((await api('DELETE', `/api/admin/portfolio/folders/${f1.id}`, { admin: true })).status, 200);
+  const pub = (await api('GET', '/api/portfolio')).json;
+  assert.ok(!pub.folders.some((f) => f.id === f1.id));
+  assert.equal(pub.images.find((i) => i.id === b.id).folder_id, null, 'images survive a deleted folder');
+});

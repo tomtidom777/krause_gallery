@@ -21,7 +21,11 @@ select.modal-input option {
 
 html {
   scroll-behavior: smooth;
+  /* `clip` instead of `hidden`: same clipping, but it doesn't turn html/body
+     into a scroll container, which would break position: sticky (e.g. the
+     portfolio folder bar in the admin). `hidden` stays as the fallback. */
   overflow-x: hidden;
+  overflow-x: clip;
 }
 
 body {
@@ -34,6 +38,7 @@ body {
      through past the dark app container's edge instead of just being
      clipped. */
   overflow-x: hidden;
+  overflow-x: clip;
   background-color: #0a0a0a;
 }
 

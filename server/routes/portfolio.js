@@ -7,7 +7,7 @@ import { db } from '../db.js';
 import { env } from '../env.js';
 import { requireAdmin } from '../auth.js';
 import { createImagePreview } from '../lib/media.js';
-import { mapPortfolioImage, mapPortfolioSettings } from '../lib/serialize.js';
+import { mapPortfolioFolder, mapPortfolioImage, mapPortfolioSettings } from '../lib/serialize.js';
 
 const PORTFOLIO_UPLOAD_TYPES = {
   'image/jpeg': '.jpg',
@@ -39,8 +39,25 @@ function getSettings() {
 }
 
 function listImages() {
-  return db.prepare('SELECT * FROM portfolio_images ORDER BY sort_order ASC').all().map(mapPortfolioImage);
+  return db.prepare('SELECT * FROM portfolio_images ORDER BY sort_order ASC, created_at ASC').all().map(mapPortfolioImage);
 }
+
+function listFolders() {
+  return db
+    .prepare('SELECT * FROM portfolio_folders ORDER BY sort_order ASC, created_at ASC')
+    .all()
+    .map(mapPortfolioFolder);
+}
+
+// A folder id from a request: must be an existing folder, '' / null = no
+// folder. Returns undefined for an unknown id (-> 400).
+function resolveFolderId(raw) {
+  if (raw === null || raw === undefined || raw === '') return null;
+  if (typeof raw !== 'string') return undefined;
+  return db.prepare('SELECT id FROM portfolio_folders WHERE id = ?').get(raw) ? raw : undefined;
+}
+
+const idList = (value) => (Array.isArray(value) ? value.filter((id) => typeof id === 'string') : []);
 
 export const publicPortfolioRouter = express.Router();
 
@@ -48,6 +65,7 @@ publicPortfolioRouter.get('/portfolio', (_req, res) => {
   res.json({
     settings: mapPortfolioSettings(getSettings()),
     images: listImages(),
+    folders: listFolders(),
   });
 });
 
@@ -108,13 +126,16 @@ adminPortfolioRouter.post('/portfolio/images', (req, res) => {
     media_type = 'photo',
     sort_order,
     watermark_enabled = false,
+    caption = '',
   } = req.body ?? {};
   if (!image_url) return res.status(400).json({ error: 'image_url ist erforderlich.' });
+  const folderId = resolveFolderId(req.body?.folder_id);
+  if (folderId === undefined) return res.status(400).json({ error: 'Unbekannter Ordner.' });
   const maxOrderRow = db.prepare('SELECT COALESCE(MAX(sort_order), 0) AS max_order FROM portfolio_images').get();
   const id = crypto.randomUUID();
   db.prepare(
-    `INSERT INTO portfolio_images (id, title, description, image_url, sort_order, media_type, video_url, watermark_enabled, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO portfolio_images (id, title, description, image_url, sort_order, media_type, video_url, watermark_enabled, folder_id, caption, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     id,
     title,
@@ -124,9 +145,67 @@ adminPortfolioRouter.post('/portfolio/images', (req, res) => {
     media_type,
     media_type === 'video' ? video_url || image_url : null,
     watermark_enabled ? 1 : 0,
+    folderId,
+    String(caption ?? ''),
     new Date().toISOString(),
   );
   res.status(201).json(mapPortfolioImage(db.prepare('SELECT * FROM portfolio_images WHERE id = ?').get(id)));
+});
+
+// Folders. Specific /images/* routes are registered before /images/:id.
+adminPortfolioRouter.post('/portfolio/folders', (req, res) => {
+  const name = String(req.body?.name ?? '').trim();
+  if (!name) return res.status(400).json({ error: 'Name fehlt.' });
+  const { last } = db.prepare('SELECT COALESCE(MAX(sort_order), 0) AS last FROM portfolio_folders').get();
+  const id = crypto.randomUUID();
+  db.prepare('INSERT INTO portfolio_folders (id, name, sort_order, created_at) VALUES (?, ?, ?, ?)').run(
+    id,
+    name,
+    last + 1,
+    new Date().toISOString(),
+  );
+  res.status(201).json(mapPortfolioFolder(db.prepare('SELECT * FROM portfolio_folders WHERE id = ?').get(id)));
+});
+
+adminPortfolioRouter.put('/portfolio/folders/order', (req, res) => {
+  const ids = idList(req.body?.folderIds);
+  const update = db.prepare('UPDATE portfolio_folders SET sort_order = ? WHERE id = ?');
+  ids.forEach((id, i) => update.run(i + 1, id));
+  res.json(listFolders());
+});
+
+adminPortfolioRouter.put('/portfolio/folders/:id', (req, res) => {
+  const name = String(req.body?.name ?? '').trim();
+  if (!name) return res.status(400).json({ error: 'Name fehlt.' });
+  const result = db.prepare('UPDATE portfolio_folders SET name = ? WHERE id = ?').run(name, req.params.id);
+  if (result.changes === 0) return res.status(404).json({ error: 'not_found' });
+  res.json(mapPortfolioFolder(db.prepare('SELECT * FROM portfolio_folders WHERE id = ?').get(req.params.id)));
+});
+
+// Deleting a folder never deletes its images -- they fall back to "Ohne Ordner".
+adminPortfolioRouter.delete('/portfolio/folders/:id', (req, res) => {
+  const result = db.prepare('DELETE FROM portfolio_folders WHERE id = ?').run(req.params.id);
+  if (result.changes === 0) return res.status(404).json({ error: 'not_found' });
+  db.prepare('UPDATE portfolio_images SET folder_id = NULL WHERE folder_id = ?').run(req.params.id);
+  res.json({ ok: true });
+});
+
+// Move several entries into a folder (folder_id null = out of every folder).
+adminPortfolioRouter.put('/portfolio/images/folder', (req, res) => {
+  const ids = idList(req.body?.imageIds);
+  const folderId = resolveFolderId(req.body?.folder_id);
+  if (folderId === undefined) return res.status(400).json({ error: 'Unbekannter Ordner.' });
+  const update = db.prepare('UPDATE portfolio_images SET folder_id = ? WHERE id = ?');
+  for (const id of ids) update.run(folderId, id);
+  res.json({ ok: true, images: listImages() });
+});
+
+// New order as the full list of ids (one request instead of pairwise swaps).
+adminPortfolioRouter.put('/portfolio/images/order', (req, res) => {
+  const ids = idList(req.body?.imageIds);
+  const update = db.prepare('UPDATE portfolio_images SET sort_order = ? WHERE id = ?');
+  ids.forEach((id, i) => update.run(i + 1, id));
+  res.json({ ok: true, images: listImages() });
 });
 
 // Registered before the /:id route below so "watermark-all" isn't swallowed
@@ -148,11 +227,25 @@ adminPortfolioRouter.put('/portfolio/images/:id', (req, res) => {
     media_type = image.media_type,
     sort_order = image.sort_order,
     watermark_enabled = !!image.watermark_enabled,
+    caption = image.caption ?? '',
   } = req.body ?? {};
+  const folderId = req.body && 'folder_id' in req.body ? resolveFolderId(req.body.folder_id) : image.folder_id ?? null;
+  if (folderId === undefined) return res.status(400).json({ error: 'Unbekannter Ordner.' });
   db.prepare(
-    `UPDATE portfolio_images SET title = ?, description = ?, image_url = ?, video_url = ?, media_type = ?, sort_order = ?, watermark_enabled = ?
+    `UPDATE portfolio_images SET title = ?, description = ?, image_url = ?, video_url = ?, media_type = ?, sort_order = ?, watermark_enabled = ?, folder_id = ?, caption = ?
      WHERE id = ?`,
-  ).run(title, description, image_url, video_url, media_type, sort_order, watermark_enabled ? 1 : 0, image.id);
+  ).run(
+    title,
+    description,
+    image_url,
+    video_url,
+    media_type,
+    sort_order,
+    watermark_enabled ? 1 : 0,
+    folderId,
+    String(caption ?? ''),
+    image.id,
+  );
   res.json(mapPortfolioImage(db.prepare('SELECT * FROM portfolio_images WHERE id = ?').get(image.id)));
 });
 

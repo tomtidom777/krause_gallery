@@ -146,7 +146,17 @@ export type PortfolioImage = {
   media_type: string;
   video_url: string | null;
   watermark_enabled: boolean;
+  /** Portfolio folder, null = "Ohne Ordner". */
+  folder_id: string | null;
+  /** Shown under the image on the public portfolio (who / where). */
+  caption: string;
   created_at: string;
+};
+
+export type PortfolioFolder = {
+  id: string;
+  name: string;
+  sort_order: number;
 };
 
 export type DriveFolder = {
@@ -316,7 +326,8 @@ export const adminGalleriesApi = {
 // ---------------------------------------------------------------------------
 
 export const portfolioApi = {
-  get: () => get<{ settings: PortfolioSettings | null; images: PortfolioImage[] }>('/portfolio'),
+  get: () =>
+    get<{ settings: PortfolioSettings | null; images: PortfolioImage[]; folders: PortfolioFolder[] }>('/portfolio'),
 };
 
 export const adminPortfolioApi = {
@@ -348,6 +359,14 @@ export const adminPortfolioApi = {
     del<{ ok: true; deleted: number }>('/admin/portfolio/images', { imageIds }),
   setAllWatermark: (enabled: boolean) =>
     put<{ ok: true; images: PortfolioImage[] }>('/admin/portfolio/images/watermark-all', { enabled }),
+  reorderImages: (imageIds: string[]) =>
+    put<{ ok: true; images: PortfolioImage[] }>('/admin/portfolio/images/order', { imageIds }),
+  moveToFolder: (imageIds: string[], folderId: string | null) =>
+    put<{ ok: true; images: PortfolioImage[] }>('/admin/portfolio/images/folder', { imageIds, folder_id: folderId }),
+  createFolder: (name: string) => post<PortfolioFolder>('/admin/portfolio/folders', { name }),
+  renameFolder: (id: string, name: string) => put<PortfolioFolder>(`/admin/portfolio/folders/${id}`, { name }),
+  removeFolder: (id: string) => del<{ ok: true }>(`/admin/portfolio/folders/${id}`),
+  reorderFolders: (folderIds: string[]) => put<PortfolioFolder[]>('/admin/portfolio/folders/order', { folderIds }),
 };
 
 // ---------------------------------------------------------------------------

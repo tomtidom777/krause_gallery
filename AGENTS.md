@@ -509,6 +509,43 @@ unlike galleries). The generic `/api/admin/uploads` endpoint itself is
 untouched — it's still shared with cover images, the favicon and the site
 logo, which must stay full-resolution.
 
+## Portfolio folders and captions
+The portfolio can optionally be split into folders (`portfolio_folders`,
+plus a nullable `portfolio_images.folder_id`), e.g. "Video", "Konzerte",
+"Porträts". Publicly (`PortfolioSection.tsx`) they show as a **tab bar**
+above the grid: "Alle" (default) · each non-empty folder with its count ·
+"Weitere" for entries in no folder — the bar only appears with at least
+two things to choose. Unlike the gallery folder overview (see "Folders
+inside a gallery"), a tab bar with "Alle" is fine here since every
+portfolio entry lives in at most one folder, so nothing shows twice. A
+view that contains only videos (e.g. a "Video" folder) switches to a
+showreel layout: large 16:9 players in one/two columns instead of tiles.
+
+Every entry has a public **caption** (`portfolio_images.caption`) shown
+under it: the first line as the main text (who), further lines smaller
+(where/what). It's separate from `title`, which stays an internal name
+(usually the file name) and is never shown to visitors — reusing `title`
+would have published every existing entry's file name. Edited inline in
+the admin list (saved on blur).
+
+Admin (`AdminPortfolio.tsx`): a sticky folder chip bar above the list
+("Alle" · folders · "Ohne Ordner" · "+ Neuer Ordner"). Click a chip to
+filter the list; new entries (PC upload, Drive, URL) land in the open
+folder. Drag an entry by its grip onto a chip to move it (the whole
+selection if it's selected), onto "+ Neuer Ordner" to create a folder and
+move it in, or onto another entry to reorder; drag a folder chip onto
+another to reorder folders. Touch fallback: ↑/↓ buttons and "In Ordner
+verschieben …" for the selection. Rename/move/delete for the open folder
+sit under the bar; deleting a folder never deletes entries (they go back
+to "Ohne Ordner"). API: `POST/PUT/DELETE /admin/portfolio/folders[/:id]`,
+`PUT /admin/portfolio/folders/order`, `PUT /admin/portfolio/images/folder`
+and `PUT /admin/portfolio/images/order` (both registered before
+`/images/:id`).
+
+`html`/`body` use `overflow-x: clip` (with `hidden` as fallback) rather
+than plain `hidden`: `hidden` turned them into scroll containers, which
+silently disabled every `position: sticky` on the page.
+
 ## Downloads
 "Alle herunterladen"/"Auswahl herunterladen" in a gallery (`GalleryView.tsx`)
 and "Alle herunterladen" in the favorites view (`FavoritesView.tsx`) bundle

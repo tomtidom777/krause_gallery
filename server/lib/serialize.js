@@ -105,8 +105,15 @@ export function mapPortfolioImage(row) {
     media_type: row.media_type,
     video_url: row.video_url,
     watermark_enabled: !!row.watermark_enabled,
+    folder_id: row.folder_id ?? null,
+    caption: row.caption ?? '',
     created_at: row.created_at,
   };
+}
+
+export function mapPortfolioFolder(row) {
+  if (!row) return null;
+  return { id: row.id, name: row.name, sort_order: row.sort_order };
 }
 
 export function mapPortfolioSettings(row) {

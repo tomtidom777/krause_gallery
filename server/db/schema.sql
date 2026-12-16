@@ -112,6 +112,20 @@ CREATE TABLE IF NOT EXISTS portfolio_images (
   media_type TEXT NOT NULL DEFAULT 'photo',
   video_url TEXT,
   watermark_enabled INTEGER NOT NULL DEFAULT 0,
+  -- Optional portfolio folder (portfolio_folders.id); NULL = "Ohne Ordner".
+  folder_id TEXT,
+  -- Public caption shown under the image (who / where). `title` stays the
+  -- internal name (often the file name) and is never shown to visitors.
+  caption TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);
+
+-- Optional folders in the portfolio ("Video", "Konzerte", ...), shown as a
+-- tab bar above the public portfolio grid.
+CREATE TABLE IF NOT EXISTS portfolio_folders (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  sort_order INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL
 );
 
