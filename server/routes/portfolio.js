@@ -14,7 +14,20 @@ const PORTFOLIO_UPLOAD_TYPES = {
   'image/png': '.png',
   'image/webp': '.webp',
   'image/gif': '.gif',
+  // Audio entries (MP3 & co.) are stored as uploaded, never resized.
+  'audio/mpeg': '.mp3',
+  'audio/mp3': '.mp3',
+  'audio/mp4': '.m4a',
+  'audio/x-m4a': '.m4a',
+  'audio/aac': '.aac',
+  'audio/wav': '.wav',
+  'audio/x-wav': '.wav',
+  'audio/wave': '.wav',
+  'audio/ogg': '.ogg',
 };
+const AUDIO_EXTENSIONS = new Set(['.mp3', '.m4a', '.aac', '.wav', '.ogg']);
+const isAudioUpload = (file) =>
+  file.mimetype.startsWith('audio/') || AUDIO_EXTENSIONS.has(path.extname(file.originalname).toLowerCase());
 
 const portfolioUpload = multer({
   storage: multer.diskStorage({
@@ -26,8 +39,8 @@ const portfolioUpload = multer({
   }),
   limits: { fileSize: 100 * 1024 * 1024 }, // 100 MB
   fileFilter: (_req, file, cb) => {
-    if (!PORTFOLIO_UPLOAD_TYPES[file.mimetype]) {
-      cb(new Error('Nur JPG, PNG, WEBP oder GIF sind erlaubt.'));
+    if (!PORTFOLIO_UPLOAD_TYPES[file.mimetype] && !isAudioUpload(file)) {
+      cb(new Error('Nur JPG, PNG, WEBP, GIF oder Audio (MP3, M4A, WAV, OGG) sind erlaubt.'));
       return;
     }
     cb(null, true);
@@ -102,6 +115,9 @@ adminPortfolioRouter.post('/portfolio/upload', (req, res) => {
       return res.status(400).json({ error: message });
     }
     if (!req.file) return res.status(400).json({ error: 'Keine Datei erhalten.' });
+    if (isAudioUpload(req.file)) {
+      return res.status(201).json({ url: `/uploads/${req.file.filename}`, media_type: 'audio' });
+    }
 
     try {
       const previewFilename = await createImagePreview(req.file.path, env.uploadsDir);
@@ -143,7 +159,7 @@ adminPortfolioRouter.post('/portfolio/images', (req, res) => {
     image_url,
     Number.isFinite(sort_order) ? sort_order : maxOrderRow.max_order + 1,
     media_type,
-    media_type === 'video' ? video_url || image_url : null,
+    media_type === 'video' || media_type === 'audio' ? video_url || image_url : null,
     watermark_enabled ? 1 : 0,
     folderId,
     String(caption ?? ''),

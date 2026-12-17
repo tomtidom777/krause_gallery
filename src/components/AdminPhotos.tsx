@@ -25,7 +25,12 @@ import {
   Layers,
   Inbox,
   Link2,
+  Music,
+  ImagePlus,
 } from 'lucide-react';
+import { AudioArtwork } from '@/components/AudioCover';
+import { AudioCoverDialog } from '@/components/AudioCoverDialog';
+import { AUDIO_ACCEPT, isAudioFile } from '@/lib/media';
 import { captureVideoFrame } from '@/lib/videoPoster';
 import { isWatermarkConfigured } from '@/lib/watermark';
 import { openMediaPicker } from '@/lib/googleDrivePicker';
@@ -39,7 +44,7 @@ const NEW = '__new__';
 type DragState = { kind: 'photo'; id: string } | { kind: 'folder'; id: string } | null;
 
 const isFileDrag = (e: DragEvent) => Array.from(e.dataTransfer.types).includes('Files');
-const isMediaFile = (f: File) => f.type.startsWith('image/') || f.type.startsWith('video/');
+const isMediaFile = (f: File) => f.type.startsWith('image/') || f.type.startsWith('video/') || isAudioFile(f);
 
 /** A "3 Dateien" pill as the drag image when several photos are dragged at once. */
 function setCountDragImage(e: DragEvent, count: number) {
@@ -81,6 +86,8 @@ function setCountDragImage(e: DragEvent, count: number) {
  */
 export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: () => void }) {
   const [photos, setPhotos] = useState<GalleryPhoto[]>([]);
+  // Audio entry whose cover dialog is open.
+  const [coverFor, setCoverFor] = useState<GalleryPhoto | null>(null);
   const [loading, setLoading] = useState(true);
   const [sections, setSections] = useState<GallerySection[]>([]);
   const [activeFolder, setActiveFolder] = useState<string>(ALL);
@@ -114,7 +121,7 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
   const [title, setTitle] = useState('');
   const [mediaUrl, setMediaUrl] = useState('');
   const [posterUrl, setPosterUrl] = useState('');
-  const [mediaType, setMediaType] = useState<'photo' | 'video'>('photo');
+  const [mediaType, setMediaType] = useState<'photo' | 'video' | 'audio'>('photo');
   const [adding, setAdding] = useState(false);
   const [driveFolders, setDriveFolders] = useState<GalleryDriveFolder[]>([]);
   const [loadingDriveFolders, setLoadingDriveFolders] = useState(true);
@@ -468,7 +475,7 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
     const all = input ? Array.from(input) : [];
     const list = all.filter(isMediaFile);
     if (all.length > 0 && list.length < all.length) {
-      flash(`${all.length - list.length} Datei(en) übersprungen (keine Fotos/Videos).`);
+      flash(`${all.length - list.length} Datei(en) übersprungen (keine Fotos/Videos/Audio).`);
     }
     if (list.length === 0) return;
     const where = sectionId ? `„${folderName(sectionId)}"` : sections.length > 0 ? 'ohne Ordner' : 'die Galerie';
@@ -505,9 +512,9 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
     // itself if left blank (matches how Drive/local uploads already work).
     await adminGalleriesApi.addPhoto(gallery.id, {
       title: title || '',
-      preview_url: mediaType === 'video' ? posterUrl || mediaUrl : mediaUrl,
+      preview_url: mediaType !== 'photo' ? posterUrl || mediaUrl : mediaUrl,
       original_url: mediaUrl,
-      video_url: mediaType === 'video' ? mediaUrl : null,
+      video_url: mediaType !== 'photo' ? mediaUrl : null,
       media_type: mediaType,
       section_id: targetSectionId,
     });
@@ -892,14 +899,14 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
               ref={fileInput}
               type="file"
               multiple
-              accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/quicktime,video/webm"
+              accept={`image/png,image/jpeg,image/webp,image/gif,video/mp4,video/quicktime,video/webm,${AUDIO_ACCEPT}`}
               disabled={uploadingMedia}
               onChange={(e) => uploadLocalFiles(e.target.files)}
               className="hidden"
             />
             <Upload className="w-5 h-5 mx-auto text-stone-400 mb-1.5" />
             <p className="text-sm text-stone-200">
-              {uploadingMedia ? uploadStatus || 'Lädt hoch …' : 'Fotos & Videos vom PC hierher ziehen oder klicken'}
+              {uploadingMedia ? uploadStatus || 'Lädt hoch …' : 'Fotos, Videos & MP3s vom PC hierher ziehen oder klicken'}
             </p>
             <p className="text-xs text-stone-500 mt-0.5">
               kommen in <span className="text-stone-300">{targetLabel}</span>
@@ -1059,7 +1066,7 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
                       <Link2 className="w-4 h-4 text-stone-400" /> Per Link hinzufügen
                     </div>
                     <div className="flex gap-2">
-                      {(['photo', 'video'] as const).map((type) => (
+                      {(['photo', 'video', 'audio'] as const).map((type) => (
                         <button
                           key={type}
                           type="button"
@@ -1068,8 +1075,14 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
                             mediaType === type ? 'border-stone-300 text-white bg-white/10' : 'border-white/10 text-stone-400 hover:text-stone-200'
                           }`}
                         >
-                          {type === 'photo' ? <Image className="w-3.5 h-3.5" /> : <Video className="w-3.5 h-3.5" />}
-                          {type === 'photo' ? 'Foto' : 'Video'}
+                          {type === 'photo' ? (
+                            <Image className="w-3.5 h-3.5" />
+                          ) : type === 'video' ? (
+                            <Video className="w-3.5 h-3.5" />
+                          ) : (
+                            <Music className="w-3.5 h-3.5" />
+                          )}
+                          {type === 'photo' ? 'Foto' : type === 'video' ? 'Video' : 'Audio'}
                         </button>
                       ))}
                     </div>
@@ -1077,15 +1090,15 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
                     <input
                       value={mediaUrl}
                       onChange={(e) => setMediaUrl(e.target.value)}
-                      placeholder={mediaType === 'video' ? 'Video-URL' : 'Bild-URL'}
+                      placeholder={mediaType === 'video' ? 'Video-URL' : mediaType === 'audio' ? 'MP3-URL' : 'Bild-URL'}
                       required
                       className="modal-input"
                     />
-                    {mediaType === 'video' && (
+                    {mediaType !== 'photo' && (
                       <input
                         value={posterUrl}
                         onChange={(e) => setPosterUrl(e.target.value)}
-                        placeholder="Vorschaubild/Poster-URL (optional)"
+                        placeholder={mediaType === 'audio' ? 'Cover-Bild-URL (optional, sonst MP3-Anzeige)' : 'Vorschaubild/Poster-URL (optional)'}
                         className="modal-input"
                       />
                     )}
@@ -1266,7 +1279,14 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
                             isSel ? 'ring-2 ring-stone-100' : 'hover:ring-1 hover:ring-white/30'
                           }`}
                         >
-                          {lacksPoster(photo) ? (
+                          {photo.media_type === 'audio' ? (
+                            <AudioArtwork
+                              title={photo.title}
+                              previewUrl={photo.preview_url}
+                              mediaUrls={[photo.original_url, photo.video_url]}
+                              className="w-full h-full block pointer-events-none"
+                            />
+                          ) : lacksPoster(photo) ? (
                             <div className="w-full h-full flex items-center justify-center">
                               <Video className="w-6 h-6 text-stone-500" />
                             </div>
@@ -1288,10 +1308,13 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
                             {photo.media_type === 'video' && (
                               <span className="bg-black/60 rounded px-1 py-0.5"><Video className="w-3 h-3 text-blue-300" /></span>
                             )}
+                            {photo.media_type === 'audio' && (
+                              <span className="bg-black/60 rounded px-1 py-0.5"><Music className="w-3 h-3 text-violet-300" /></span>
+                            )}
                             {photo.drive_synced && (
                               <span title="Aus Google Drive" className="bg-black/60 rounded px-1 py-0.5"><HardDrive className="w-3 h-3 text-stone-300" /></span>
                             )}
-                            {photo.watermark_enabled && photo.media_type !== 'video' && (
+                            {photo.watermark_enabled && photo.media_type === 'photo' && (
                               <span title="Wasserzeichen aktiv" className="bg-black/60 rounded px-1 py-0.5"><Stamp className="w-3 h-3 text-amber-300" /></span>
                             )}
                           </div>
@@ -1303,7 +1326,20 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
 
                           {/* hover actions (always visible on touch) */}
                           <div className="absolute top-1.5 right-1.5 flex gap-1 md:opacity-0 md:group-hover:opacity-100 transition-opacity">
-                            {photo.media_type !== 'video' && (
+                            {photo.media_type === 'audio' && (
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setCoverFor(photo);
+                                }}
+                                title="Cover festlegen"
+                                aria-label="Cover festlegen"
+                                className="w-7 h-7 rounded-full flex items-center justify-center backdrop-blur bg-black/60 text-white hover:bg-black/80"
+                              >
+                                <ImagePlus className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                            {photo.media_type === 'photo' && (
                               <button
                                 onClick={(e) => {
                                   e.stopPropagation();
@@ -1366,6 +1402,23 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
           )}
         </div>
       </div>
+
+      {coverFor && (
+        <AudioCoverDialog
+          title={coverFor.title}
+          previewUrl={coverFor.preview_url}
+          mediaUrls={[coverFor.original_url, coverFor.video_url]}
+          onClose={() => setCoverFor(null)}
+          onSaveImage={async (blob) => {
+            const updated = await adminGalleriesApi.setVideoPoster(gallery.id, coverFor.id, blob);
+            setPhotos((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+          }}
+          onUseGenerated={async () => {
+            const updated = await adminGalleriesApi.removePoster(gallery.id, coverFor.id);
+            setPhotos((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+          }}
+        />
+      )}
     </div>
   );
 }

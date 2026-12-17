@@ -19,7 +19,12 @@ import {
   GripVertical,
   Pencil,
   Check,
+  Music,
+  ImagePlus,
 } from 'lucide-react';
+import { AudioArtwork } from '@/components/AudioCover';
+import { AudioCoverDialog } from '@/components/AudioCoverDialog';
+import { AUDIO_ACCEPT } from '@/lib/media';
 import { openMediaPicker } from '@/lib/googleDrivePicker';
 import { DriveFolderPicker } from '@/components/DriveFolderPicker';
 
@@ -32,6 +37,8 @@ const FOLDER_MIME = 'application/x-portfolio-folder';
 export function AdminPortfolio() {
   const [settings, setSettings] = useState<PortfolioSettings | null>(null);
   const [images, setImages] = useState<PortfolioImage[]>([]);
+  // Audio entry whose cover dialog is open.
+  const [coverFor, setCoverFor] = useState<PortfolioImage | null>(null);
   const [folders, setFolders] = useState<PortfolioFolder[]>([]);
   // 'all' | a folder id | NO_FOLDER -- which part of the list is shown, and
   // where newly added entries land.
@@ -50,7 +57,7 @@ export function AdminPortfolio() {
   const [desc, setDesc] = useState('');
   const [url, setUrl] = useState('');
   const [videoUrl, setVideoUrl] = useState('');
-  const [mediaType, setMediaType] = useState<'photo' | 'video'>('photo');
+  const [mediaType, setMediaType] = useState<'photo' | 'video' | 'audio'>('photo');
   const [pickingMedia, setPickingMedia] = useState(false);
   const [pickerError, setPickerError] = useState('');
   // The classic dropdown-based picker is the default (only needs the OAuth
@@ -198,8 +205,9 @@ export function AdminPortfolio() {
     await adminPortfolioApi.addImage({
       title: title || '',
       description: desc || '',
-      image_url: url,
-      video_url: mediaType === 'video' ? videoUrl || url : null,
+      // Audio: `url` is the MP3, the second field an optional cover image.
+      image_url: mediaType === 'audio' ? videoUrl || url : url,
+      video_url: mediaType === 'video' ? videoUrl || url : mediaType === 'audio' ? url : null,
       media_type: mediaType,
       caption: desc || '',
       folder_id: targetFolderId,
@@ -308,12 +316,16 @@ export function AdminPortfolio() {
     setUploadError('');
     try {
       for (const file of Array.from(files)) {
-        const { url } = await adminPortfolioApi.upload(file);
+        const { url, media_type } = await adminPortfolioApi.upload(file);
+        const audio = media_type === 'audio';
         await adminPortfolioApi.addImage({
           title: file.name.replace(/\.[^/.]+$/, ''),
           description: '',
+          // Audio starts without its own cover (image_url = the file itself
+          // -> generated "MP3 display" cover); set one later via "Cover".
           image_url: url,
-          media_type: 'photo',
+          video_url: audio ? url : null,
+          media_type: audio ? 'audio' : 'photo',
           folder_id: targetFolderId,
         });
       }
@@ -404,7 +416,7 @@ export function AdminPortfolio() {
           <input
             type="file"
             multiple
-            accept="image/png,image/jpeg,image/webp,image/gif"
+            accept={`image/png,image/jpeg,image/webp,image/gif,${AUDIO_ACCEPT}`}
             disabled={uploadingMedia}
             onChange={(e) => uploadLocalFiles(e.target.files)}
             className="block w-full text-xs text-stone-400 file:mr-2 file:py-2 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-medium file:bg-stone-100 file:text-stone-900 hover:file:bg-white file:cursor-pointer cursor-pointer"
@@ -436,13 +448,25 @@ export function AdminPortfolio() {
           >
             <Video className="w-3.5 h-3.5" /> Video
           </button>
+          <button
+            type="button"
+            onClick={() => setMediaType('audio')}
+            className={`flex items-center gap-1.5 text-xs px-3 py-2 rounded-md border transition-colors ${
+              mediaType === 'audio' ? 'border-stone-300 text-white bg-white/10' : 'border-white/10 text-stone-400 hover:text-stone-200'
+            }`}
+          >
+            <Music className="w-3.5 h-3.5" /> Audio
+          </button>
         </div>
         <form onSubmit={addImage} className="space-y-3">
           <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Interner Name (optional, wird nicht angezeigt)" className="modal-input" />
           <input value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="Bildunterschrift (optional, z. B. wer/wo)" className="modal-input" />
-          <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder={mediaType === 'video' ? 'Vorschaubild URL' : 'Bild URL'} required className="modal-input" />
+          <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder={mediaType === 'video' ? 'Vorschaubild URL' : mediaType === 'audio' ? 'MP3 URL' : 'Bild URL'} required className="modal-input" />
           {mediaType === 'video' && (
             <input value={videoUrl} onChange={(e) => setVideoUrl(e.target.value)} placeholder="Video URL (leer = wie Vorschaubild)" className="modal-input" />
+          )}
+          {mediaType === 'audio' && (
+            <input value={videoUrl} onChange={(e) => setVideoUrl(e.target.value)} placeholder="Cover-Bild URL (optional, sonst MP3-Anzeige)" className="modal-input" />
           )}
           <button type="submit" className="flex items-center gap-2 bg-stone-100 text-stone-900 px-4 py-2 rounded-lg text-sm font-medium hover:bg-white transition-colors">
             <Plus className="w-4 h-4" /> Hinzufügen
@@ -671,7 +695,14 @@ export function AdminPortfolio() {
                     onChange={() => toggleSelected(img.id)}
                     className="accent-stone-300 flex-shrink-0 self-center"
                   />
-                  {img.media_type === 'video' && img.video_url && img.image_url === img.video_url ? (
+                  {img.media_type === 'audio' ? (
+                    <AudioArtwork
+                      title={img.caption.split('\n')[0] || ''}
+                      previewUrl={img.image_url}
+                      mediaUrls={[img.video_url]}
+                      className="w-20 h-20 rounded flex-shrink-0"
+                    />
+                  ) : img.media_type === 'video' && img.video_url && img.image_url === img.video_url ? (
                     <video
                       src={`${img.video_url}#t=0.5`}
                       muted
@@ -685,6 +716,7 @@ export function AdminPortfolio() {
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-1.5 mb-1.5">
                       {img.media_type === 'video' && <Video className="w-3.5 h-3.5 text-blue-400 flex-shrink-0" />}
+                      {img.media_type === 'audio' && <Music className="w-3.5 h-3.5 text-violet-400 flex-shrink-0" />}
                       <p className="text-xs text-stone-500 truncate">{img.title || 'Ohne Titel'}</p>
                       {activeFolder === ALL && folderName && (
                         <span className="flex-shrink-0 flex items-center gap-1 text-[10px] text-stone-400 border border-white/10 rounded-full px-1.5 py-0.5">
@@ -695,6 +727,16 @@ export function AdminPortfolio() {
                     <CaptionField image={img} onSave={(caption) => saveCaption(img, caption)} />
                   </div>
                   <div className="flex flex-col sm:flex-row items-center gap-1 self-center">
+                    {img.media_type === 'audio' && (
+                      <button
+                        onClick={() => setCoverFor(img)}
+                        title="Cover festlegen"
+                        aria-label="Cover festlegen"
+                        className="w-8 h-8 rounded flex items-center justify-center text-stone-300 hover:bg-white/5 transition-colors"
+                      >
+                        <ImagePlus className="w-4 h-4" />
+                      </button>
+                    )}
                     <button
                       onClick={() => toggleWatermark(img)}
                       title="Wasserzeichen für dieses Bild"
@@ -734,6 +776,24 @@ export function AdminPortfolio() {
           </div>
         )}
       </div>
+
+      {coverFor && (
+        <AudioCoverDialog
+          title={coverFor.caption.split('\n')[0] || coverFor.title}
+          previewUrl={coverFor.image_url}
+          mediaUrls={[coverFor.video_url]}
+          onClose={() => setCoverFor(null)}
+          onSaveImage={async (blob) => {
+            const { url } = await adminPortfolioApi.upload(new File([blob], 'cover.jpg', { type: 'image/jpeg' }));
+            const updated = await adminPortfolioApi.updateImage(coverFor.id, { image_url: url });
+            setImages((prev) => prev.map((i) => (i.id === updated.id ? updated : i)));
+          }}
+          onUseGenerated={async () => {
+            const updated = await adminPortfolioApi.updateImage(coverFor.id, { image_url: coverFor.video_url ?? '' });
+            setImages((prev) => prev.map((i) => (i.id === updated.id ? updated : i)));
+          }}
+        />
+      )}
     </div>
   );
 }

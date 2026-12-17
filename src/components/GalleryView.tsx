@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, Lock, X, ChevronLeft, ChevronRight, Heart, Download, Check, Video, Loader2, Info, Maximize2, Folder } from 'lucide-react';
+import { ArrowLeft, Lock, X, ChevronLeft, ChevronRight, Heart, Download, Check, Video, Loader2, Info, Maximize2, Folder, Music } from 'lucide-react';
 import { ApiError, activityApi, galleriesApi, siteSettingsApi } from '@/lib/api';
 import type { Gallery, GalleryPhoto, GallerySection, SiteSettings } from '@/lib/api';
 import { formatDate } from '@/lib/format';
@@ -8,6 +8,14 @@ import { downloadFilesAsZip } from '@/lib/downloads';
 import { WatermarkOverlay } from '@/components/WatermarkOverlay';
 import { ProtectedImage } from '@/components/ProtectedImage';
 import { isWatermarkConfigured } from '@/lib/watermark';
+import { AudioArtwork, AudioTile } from '@/components/AudioCover';
+import { ownCoverUrl } from '@/lib/media';
+
+const isAudio = (p: GalleryPhoto) => p.media_type === 'audio';
+const isVideoOrAudio = (p: GalleryPhoto) => p.media_type === 'video' || p.media_type === 'audio';
+/** Favorites store a preview image -- an audio entry without own cover has none. */
+const favoritePreview = (p: GalleryPhoto) =>
+  isAudio(p) ? ownCoverUrl(p.preview_url, p.original_url, p.video_url) ?? '' : p.preview_url;
 
 // A video whose preview_url is just the video file itself has no real
 // poster image -- passing that as `poster` renders a black box. Without
@@ -57,7 +65,7 @@ export function GalleryView({ gallery, onBack }: { gallery: Gallery; onBack: () 
   // watermark_enabled flag (set per-photo in the admin photo manager).
   const watermarkReady = isWatermarkConfigured(siteSettings);
   const isPhotoWatermarked = (photo: GalleryPhoto) =>
-    watermarkReady && photo.watermark_enabled && photo.media_type !== 'video';
+    watermarkReady && photo.watermark_enabled && !isVideoOrAudio(photo);
 
   // Only folders that actually contain something are offered to visitors.
   const sectionIds = new Set(sections.map((s) => s.id));
@@ -146,7 +154,7 @@ export function GalleryView({ gallery, onBack }: { gallery: Gallery; onBack: () 
       const { failed } = await downloadFilesAsZip(
         items.map((photo) => ({
           title: photo.title,
-          url: photo.media_type === 'video' && photo.video_url ? photo.video_url : photo.original_url,
+          url: isVideoOrAudio(photo) && photo.video_url ? photo.video_url : photo.original_url,
         })),
         `${gallery.name}${which === 'selection' ? '-auswahl' : currentSectionName ? `-${currentSectionName}` : ''}`,
         (done, total, stage) => setDownloadProgress({ done, total, stage }),
@@ -302,7 +310,7 @@ export function GalleryView({ gallery, onBack }: { gallery: Gallery; onBack: () 
           {/* Selection toolbar */}
           <div className="flex flex-wrap items-center justify-between gap-3 mb-6 text-sm text-stone-400">
             <span>
-              {selected.size > 0 ? `${selected.size} ausgewählt` : `${photos.length} Fotos`}
+              {selected.size > 0 ? `${selected.size} ausgewählt` : `${photos.length} ${photos.every(isAudio) ? 'Audio' : photos.every((x) => x.media_type === 'photo') ? 'Fotos' : 'Dateien'}`}
             </span>
             {downloadablePhotos.length === 0 ? (
               <span className="flex items-center gap-2 text-xs text-stone-500">
@@ -379,6 +387,14 @@ export function GalleryView({ gallery, onBack }: { gallery: Gallery; onBack: () 
                       playsInline
                       className="w-full object-cover"
                     />
+                  ) : isAudio(photo) ? (
+                    <AudioTile
+                      title={photo.title}
+                      previewUrl={photo.preview_url}
+                      audioUrl={photo.video_url || photo.original_url}
+                      originalUrl={photo.original_url}
+                      onArtworkClick={() => setLightboxIndex(idx)}
+                    />
                   ) : (
                     <ProtectedImage
                       protect={marked}
@@ -390,10 +406,10 @@ export function GalleryView({ gallery, onBack }: { gallery: Gallery; onBack: () 
                     />
                   )}
                   {marked && siteSettings && <WatermarkOverlay settings={siteSettings} />}
-                  {photo.media_type === 'video' && (
+                  {isVideoOrAudio(photo) && (
                     <div className="absolute top-3 right-3 pointer-events-none">
                       <div className="bg-black/60 backdrop-blur-sm px-2 py-1 rounded-full">
-                        <Video className="w-3.5 h-3.5 text-white" />
+                        {isAudio(photo) ? <Music className="w-3.5 h-3.5 text-white" /> : <Video className="w-3.5 h-3.5 text-white" />}
                       </div>
                     </div>
                   )}
@@ -404,7 +420,7 @@ export function GalleryView({ gallery, onBack }: { gallery: Gallery; onBack: () 
                         const entry: FavoriteEntry = {
                           photoId: photo.id,
                           galleryId: gallery.id,
-                          previewUrl: photo.preview_url,
+                          previewUrl: favoritePreview(photo),
                           originalUrl: photo.original_url,
                           title: photo.title,
                           galleryName: gallery.name,
@@ -435,7 +451,7 @@ export function GalleryView({ gallery, onBack }: { gallery: Gallery; onBack: () 
                       </button>
                     )}
                   </div>
-                  {photo.title && photo.media_type !== 'video' && (
+                  {photo.title && !isVideoOrAudio(photo) && (
                     <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/70 to-transparent p-3 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
                       <p className="text-xs text-stone-200">{photo.title}</p>
                     </div>
@@ -491,10 +507,14 @@ function FolderOverview({
       <p className="text-sm text-stone-400 mb-5">Wähle einen Ordner:</p>
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4" aria-label="Ordner">
         {folders.map((folder) => {
-          const cover = folder.photos.find((p) => p.media_type !== 'video') ?? folder.photos[0];
+          const cover =
+            folder.photos.find((p) => !isVideoOrAudio(p)) ??
+            folder.photos.find((p) => isAudio(p) && ownCoverUrl(p.preview_url, p.original_url, p.video_url)) ??
+            folder.photos[0];
           const marked = cover ? isWatermarked(cover) : false;
           const videos = folder.photos.filter((p) => p.media_type === 'video').length;
-          const images = folder.photos.length - videos;
+          const audios = folder.photos.filter(isAudio).length;
+          const images = folder.photos.length - videos - audios;
           return (
             <button
               key={folder.id}
@@ -504,7 +524,14 @@ function FolderOverview({
             >
               <div className="relative aspect-[4/3] bg-white/5 overflow-hidden">
                 {cover &&
-                  (cover.media_type === 'video' ? (
+                  (isAudio(cover) ? (
+                    <AudioArtwork
+                      title={cover.title}
+                      previewUrl={cover.preview_url}
+                      mediaUrls={[cover.original_url, cover.video_url]}
+                      className="absolute inset-0 w-full h-full"
+                    />
+                  ) : cover.media_type === 'video' ? (
                     <video
                       {...videoSourceProps(cover)}
                       muted
@@ -527,7 +554,7 @@ function FolderOverview({
               <div className="px-4 py-3">
                 <p className="text-stone-100 font-medium leading-snug line-clamp-2 break-words">{folder.name}</p>
                 <p className="text-xs text-stone-500 mt-0.5">
-                  {[images ? `${images} ${images === 1 ? 'Foto' : 'Fotos'}` : '', videos ? `${videos} ${videos === 1 ? 'Video' : 'Videos'}` : '']
+                  {[images ? `${images} ${images === 1 ? 'Foto' : 'Fotos'}` : '', videos ? `${videos} ${videos === 1 ? 'Video' : 'Videos'}` : '', audios ? `${audios} Audio` : '']
                     .filter(Boolean)
                     .join(' · ')}
                 </p>
@@ -607,7 +634,7 @@ function Lightbox({
     const entry: FavoriteEntry = {
       photoId: photo.id,
       galleryId,
-      previewUrl: photo.preview_url,
+      previewUrl: favoritePreview(photo),
       originalUrl: photo.original_url,
       title: photo.title,
       galleryName,
@@ -620,7 +647,7 @@ function Lightbox({
   const handleDownload = () => {
     const a = document.createElement('a');
     a.href = photo.original_url;
-    a.download = photo.title || 'foto';
+    a.download = photo.title || (isAudio(photo) ? 'audio' : 'foto');
     a.target = '_blank';
     a.rel = 'noopener';
     a.click();
@@ -661,6 +688,22 @@ function Lightbox({
             className="max-h-[calc(100vh-11rem)] max-w-[90vw] object-contain"
             onClick={(e) => e.stopPropagation()}
           />
+        ) : isAudio(photo) ? (
+          <div className="flex flex-col items-center gap-3" onClick={(e) => e.stopPropagation()}>
+            <AudioArtwork
+              title={photo.title}
+              previewUrl={photo.preview_url}
+              mediaUrls={[photo.original_url, photo.video_url]}
+              className="w-[min(70vw,calc(100vh-16rem))] aspect-square rounded-lg block"
+            />
+            <audio
+              key={photo.id}
+              src={photo.video_url || photo.original_url}
+              controls
+              autoPlay
+              className="w-[min(70vw,calc(100vh-16rem))] min-w-[260px]"
+            />
+          </div>
         ) : (
           <div className="relative inline-block max-h-[calc(100vh-11rem)] max-w-[90vw]" onClick={(e) => e.stopPropagation()}>
             <ProtectedImage

@@ -906,6 +906,39 @@ without a poster (`preview_url` == its own file) is rendered without a
 `poster` attribute and with a `#t=0.5` media fragment, so browsers show an
 early frame instead of a black box.
 
+## Audio / MP3
+MP3s (and m4a/aac/wav/ogg) can be added everywhere photos and videos can:
+gallery PC upload (`media-upload`), gallery link ("Audio" type), linked
+Drive folders (`driveSync.js` includes `audio/*`), and the portfolio (PC
+upload via `POST /admin/portfolio/upload`, or link). The server accepts an
+audio file by mime type *or* extension (`isAudioUpload()`), since browsers
+often send m4a etc. without a usable type. No transcoding or preview job.
+
+Data model: `media_type = 'audio'`. In a gallery, `original_url` and
+`video_url` hold the audio file; `preview_url` is the cover. In the
+portfolio, `video_url` is the audio and `image_url` the cover. "No own
+cover" is encoded as the cover URL **equal to the audio URL**
+(`ownCoverUrl()` in `src/lib/media.ts`); the site then renders a generated
+"MP3 display" instead (`AudioCover` in `src/components/AudioCover.tsx`:
+gradient from the shared `paletteFor()`, note icon, deterministic
+waveform, title). `AudioTile` = square artwork + native `<audio controls>`.
+
+Covers: "Cover festlegen" on an audio entry (admin gallery photos and
+admin portfolio) opens `AudioCoverDialog.tsx`: upload an image and crop it
+in the same `CoverCropEditor` as gallery covers, but **square**
+(`aspect={1}`); re-crop the current cover; or "MP3-Anzeige verwenden" to
+go back to the generated display. Galleries store the cover via the
+existing video-poster endpoint and revert with
+`DELETE /admin/galleries/:id/photos/:photoId/poster` (resets `preview_url`
+to the media URL, deletes the old poster file); the portfolio uploads the
+cropped JPEG via `/admin/portfolio/upload` and sets `image_url`.
+
+Audio is never watermarked or download-blocked. A gallery's
+`first_photo_url` (cover fallback) skips audio/video entries without a
+real image. Publicly, audio counts as "N Audio" in the folder overview;
+the lightbox shows the artwork with an autoplaying player; the portfolio
+titles audio with the caption's first line (never the file name).
+
 ## Notes
 - The app uses hash-based routing (`#admin`, `#portfolio`, `#galleries`, `#about`).
 - Backend routes live in `server/routes/`; the frontend talks to them through

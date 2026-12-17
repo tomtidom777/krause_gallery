@@ -25,7 +25,7 @@ const GALLERY_SELECT = `
     (SELECT COUNT(*) FROM gallery_photos p WHERE p.gallery_id = g.id) AS photo_count,
     EXISTS(SELECT 1 FROM gallery_secrets s WHERE s.gallery_id = g.id) AS is_protected,
     (SELECT token FROM gallery_links l WHERE l.gallery_id = g.id) AS share_token,
-    (SELECT preview_url FROM gallery_photos p WHERE p.gallery_id = g.id ORDER BY p.sort_order ASC LIMIT 1) AS first_photo_url
+    (SELECT preview_url FROM gallery_photos p WHERE p.gallery_id = g.id AND (p.media_type = 'photo' OR p.preview_url NOT IN (p.original_url, COALESCE(p.video_url, ''))) ORDER BY p.sort_order ASC LIMIT 1) AS first_photo_url
   FROM galleries g
 `;
 
@@ -38,7 +38,7 @@ const ADMIN_GALLERY_SELECT = `
     EXISTS(SELECT 1 FROM gallery_secrets s WHERE s.gallery_id = g.id) AS is_protected,
     (SELECT token FROM gallery_links l WHERE l.gallery_id = g.id) AS share_token,
     (SELECT password_plain FROM gallery_secrets s WHERE s.gallery_id = g.id) AS password_plain,
-    (SELECT preview_url FROM gallery_photos p WHERE p.gallery_id = g.id ORDER BY p.sort_order ASC LIMIT 1) AS first_photo_url
+    (SELECT preview_url FROM gallery_photos p WHERE p.gallery_id = g.id AND (p.media_type = 'photo' OR p.preview_url NOT IN (p.original_url, COALESCE(p.video_url, ''))) ORDER BY p.sort_order ASC LIMIT 1) AS first_photo_url
   FROM galleries g
 `;
 
@@ -421,7 +421,25 @@ const MEDIA_MIME_EXT = {
   'video/mp4': '.mp4',
   'video/quicktime': '.mov',
   'video/webm': '.webm',
+  // Audio (MP3 & co.) -- stored as media_type 'audio', with the file in
+  // original_url/video_url and preview_url pointing at the file itself
+  // until a cover image is set (the public site then shows a generated
+  // "MP3 display" cover, src/components/AudioCover.tsx).
+  'audio/mpeg': '.mp3',
+  'audio/mp3': '.mp3',
+  'audio/mp4': '.m4a',
+  'audio/x-m4a': '.m4a',
+  'audio/aac': '.aac',
+  'audio/wav': '.wav',
+  'audio/x-wav': '.wav',
+  'audio/wave': '.wav',
+  'audio/ogg': '.ogg',
 };
+// Browsers sometimes send audio with an empty/generic type, so audio is
+// also recognised by extension.
+const AUDIO_EXTENSIONS = new Set(['.mp3', '.m4a', '.aac', '.wav', '.ogg']);
+const isAudioUpload = (file) =>
+  file.mimetype.startsWith('audio/') || AUDIO_EXTENSIONS.has(path.extname(file.originalname).toLowerCase());
 
 const mediaUpload = multer({
   storage: multer.diskStorage({
@@ -444,8 +462,8 @@ const mediaUpload = multer({
   }),
   limits: { fileSize: 200 * 1024 * 1024 }, // 200 MB — generous for video
   fileFilter: (_req, file, cb) => {
-    if (!MEDIA_MIME_EXT[file.mimetype]) {
-      cb(new Error(`Dateityp ${file.mimetype} wird nicht unterstützt (JPG, PNG, WEBP, GIF, MP4, MOV, WEBM).`));
+    if (!MEDIA_MIME_EXT[file.mimetype] && !isAudioUpload(file)) {
+      cb(new Error(`Dateityp ${file.mimetype} wird nicht unterstützt (JPG, PNG, WEBP, GIF, MP4, MOV, WEBM, MP3, M4A, WAV, OGG).`));
       return;
     }
     cb(null, true);
@@ -513,6 +531,7 @@ adminGalleriesRouter.post('/galleries/:id/media-upload', (req, res) => {
       for (let idx = 0; idx < files.length; idx++) {
         const file = files[idx];
         const isVideo = file.mimetype.startsWith('video/');
+        const isAudio = !isVideo && isAudioUpload(file);
         const url = `/media/${gallery.media_folder}/${file.filename}`;
         const poster = isVideo ? posters.get(`poster-${idx}.jpg`) : undefined;
         if (poster) posters.delete(`poster-${idx}.jpg`);
@@ -525,12 +544,12 @@ adminGalleriesRouter.post('/galleries/:id/media-upload', (req, res) => {
           previewUrl,
           url,
           maxOrderRow.max_order + idx + 1,
-          isVideo ? 'video' : 'photo',
-          isVideo ? url : null,
+          isVideo ? 'video' : isAudio ? 'audio' : 'photo',
+          isVideo || isAudio ? url : null,
           section.value ?? null,
           now,
         );
-        if (!isVideo) previewJobs.push({ id, filePath: file.path });
+        if (!isVideo && !isAudio) previewJobs.push({ id, filePath: file.path });
         photos.push(mapPhoto(db.prepare('SELECT * FROM gallery_photos WHERE id = ?').get(id)));
       }
 
@@ -579,7 +598,7 @@ adminGalleriesRouter.post('/galleries/:id/photos', (req, res) => {
     original_url,
     Number.isFinite(sort_order) ? sort_order : maxOrderRow.max_order + 1,
     media_type,
-    media_type === 'video' ? video_url || original_url : null,
+    media_type === 'video' || media_type === 'audio' ? video_url || original_url : null,
     watermark_enabled ? 1 : 0,
     section.value ?? null,
     new Date().toISOString(),
@@ -651,6 +670,22 @@ adminGalleriesRouter.post('/galleries/:id/photos/:photoId/poster', (req, res) =>
     }
     res.json(mapPhoto(db.prepare('SELECT * FROM gallery_photos WHERE id = ?').get(photo.id)));
   });
+});
+
+// Removes a video's/audio file's own cover again: the video then shows an
+// early frame, an audio entry the generated "MP3 display" cover.
+adminGalleriesRouter.delete('/galleries/:id/photos/:photoId/poster', (req, res) => {
+  const photo = db
+    .prepare('SELECT * FROM gallery_photos WHERE id = ? AND gallery_id = ?')
+    .get(req.params.photoId, req.params.id);
+  if (!photo) return res.status(404).json({ error: 'not_found' });
+  if (photo.media_type === 'photo') return res.status(400).json({ error: 'Nur für Videos und Audio.' });
+  const mediaUrl = photo.video_url || photo.original_url;
+  if (photo.preview_url !== mediaUrl && photo.preview_url !== photo.original_url) {
+    deleteMediaFileIfLocal(photo.preview_url);
+  }
+  db.prepare('UPDATE gallery_photos SET preview_url = ? WHERE id = ?').run(mediaUrl, photo.id);
+  res.json(mapPhoto(db.prepare('SELECT * FROM gallery_photos WHERE id = ?').get(photo.id)));
 });
 
 // Registered before the /:photoId route below so "watermark-all" isn't

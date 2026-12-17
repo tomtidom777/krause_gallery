@@ -13,6 +13,7 @@ import type { CoverCrop } from '@/lib/api';
 import { toFetchable } from '@/lib/downloads';
 
 /** The public gallery card (GalleryCard in Portal.tsx) shows covers at 4:5. */
+/** Default frame: the public gallery card (GalleryCard in Portal.tsx) is 4:5. */
 const COVER_ASPECT = 4 / 5;
 const MAX_OUT_W = 1200;
 const MIN_OUT_W = 480;
@@ -43,14 +44,15 @@ function scaleFor(img: HTMLImageElement, crop: CoverCrop, outW: number, outH: nu
 }
 
 /** Keep zoom in range and the frame fully inside the image. */
-function clampCrop(img: HTMLImageElement, crop: CoverCrop): CoverCrop {
+function clampCrop(img: HTMLImageElement, crop: CoverCrop, aspect: number): CoverCrop {
   const zoom = Math.min(MAX_ZOOM, Math.max(1, crop.zoom));
   const next = { ...crop, zoom };
   const { rw, rh } = rotatedSize(img, next.rotation);
   // Visible part of the image, as a fraction of its size (frame 4x5 units).
-  const s = scaleFor(img, next, 4, 5);
-  const halfW = 4 / s / rw / 2;
-  const halfH = 5 / s / rh / 2;
+  // Frame in units of aspect x 1.
+  const s = scaleFor(img, next, aspect, 1);
+  const halfW = aspect / s / rw / 2;
+  const halfH = 1 / s / rh / 2;
   const clamp = (v: number, half: number) => (half >= 0.5 ? 0.5 : Math.min(1 - half, Math.max(half, v)));
   return { ...next, cx: clamp(next.cx, halfW), cy: clamp(next.cy, halfH) };
 }
@@ -121,13 +123,13 @@ function applyFiltersManually(ctx: CanvasRenderingContext2D, w: number, h: numbe
 }
 
 /** Render the final cover as a JPEG (max 1200 x 1500). */
-async function renderCover(img: HTMLImageElement, crop: CoverCrop): Promise<Blob> {
+async function renderCover(img: HTMLImageElement, crop: CoverCrop, aspect: number): Promise<Blob> {
   const { rw, rh } = rotatedSize(img, crop.rotation);
   // Width of the cropped region in source pixels -- don't blow a small
   // source up beyond what it has, nor render a huge one at full size.
-  const cropW = Math.min(rw, rh * COVER_ASPECT) / crop.zoom;
+  const cropW = Math.min(rw, rh * aspect) / crop.zoom;
   const outW = Math.round(Math.min(MAX_OUT_W, Math.max(MIN_OUT_W, cropW)));
-  const outH = Math.round(outW / COVER_ASPECT);
+  const outH = Math.round(outW / aspect);
   const canvas = document.createElement('canvas');
   canvas.width = outW;
   canvas.height = outH;
@@ -161,6 +163,10 @@ export function CoverCropEditor({
   onConfirm,
   onSkip,
   skipLabel = 'Ohne Zuschnitt übernehmen',
+  aspect = COVER_ASPECT,
+  heading = 'Titelbild zuschneiden & bearbeiten',
+  hint = 'Format 4:5 — genau so, wie die Galerie-Kachel auf der Website es zeigt.',
+  captionPreview = true,
 }: {
   /** Image to crop (any URL; foreign ones are loaded via the download proxy). */
   src: string;
@@ -173,6 +179,12 @@ export function CoverCropEditor({
   /** Use the picked image as it is (no crop). */
   onSkip?: () => Promise<void> | void;
   skipLabel?: string;
+  /** Width / height of the frame and the result (default 4:5). */
+  aspect?: number;
+  heading?: string;
+  hint?: string;
+  /** Offer the gallery-card caption overlay (only makes sense for 4:5 covers). */
+  captionPreview?: boolean;
 }) {
   const [img, setImg] = useState<HTMLImageElement | null>(null);
   const [loadError, setLoadError] = useState('');
@@ -194,14 +206,14 @@ export function CoverCropEditor({
     image.onload = () => {
       if (cancelled) return;
       setImg(image);
-      setCrop((c) => clampCrop(image, c));
+      setCrop((c) => clampCrop(image, c, aspect));
     };
     image.onerror = () => !cancelled && setLoadError('Das Bild konnte nicht geladen werden.');
     image.src = toFetchable(src);
     return () => {
       cancelled = true;
     };
-  }, [src]);
+  }, [src, aspect]);
 
   // Keep the canvas sized to its frame (sharp on retina screens).
   useEffect(() => {
@@ -236,8 +248,8 @@ export function CoverCropEditor({
   }, [busy, onCancel]);
 
   const update = useCallback(
-    (fn: (c: CoverCrop) => CoverCrop) => setCrop((c) => (img ? clampCrop(img, fn(c)) : fn(c))),
-    [img],
+    (fn: (c: CoverCrop) => CoverCrop) => setCrop((c) => (img ? clampCrop(img, fn(c), aspect) : fn(c))),
+    [img, aspect],
   );
 
   const pan = (dx: number, dy: number) =>
@@ -311,7 +323,7 @@ export function CoverCropEditor({
     setBusy(true);
     setError('');
     try {
-      const blob = await renderCover(img, crop);
+      const blob = await renderCover(img, crop, aspect);
       await onConfirm(blob, crop);
     } catch (err) {
       setError(
@@ -344,15 +356,13 @@ export function CoverCropEditor({
     >
       <div
         role="dialog"
-        aria-label="Titelbild zuschneiden"
+        aria-label={heading}
         className="bg-[#111] border border-white/10 rounded-xl w-full max-w-3xl my-auto"
       >
         <div className="flex items-center justify-between px-5 py-4 border-b border-white/10">
           <div>
-            <h3 className="text-white font-medium">Titelbild zuschneiden & bearbeiten</h3>
-            <p className="text-xs text-stone-500 mt-0.5">
-              Format 4:5 — genau so, wie die Galerie-Kachel auf der Website es zeigt.
-            </p>
+            <h3 className="text-white font-medium">{heading}</h3>
+            <p className="text-xs text-stone-500 mt-0.5">{hint}</p>
           </div>
           <button
             type="button"
@@ -370,7 +380,8 @@ export function CoverCropEditor({
           <div className="mx-auto w-full max-w-[320px]">
             <div
               ref={frameRef}
-              className={`relative w-full aspect-[4/5] rounded-lg overflow-hidden bg-black select-none touch-none ${
+              style={{ aspectRatio: aspect }}
+              className={`relative w-full rounded-lg overflow-hidden bg-black select-none touch-none ${
                 dragging ? 'cursor-grabbing' : 'cursor-grab'
               }`}
               onPointerDown={onPointerDown}
@@ -394,7 +405,7 @@ export function CoverCropEditor({
                   {loadError}
                 </div>
               )}
-              {img && showCaption && (
+              {img && captionPreview && showCaption && (
                 <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-black/90 via-black/40 to-transparent flex flex-col justify-end p-5">
                   <p className="text-white text-lg font-light leading-tight line-clamp-2">{name || 'Galerie'}</p>
                   {meta && <p className="text-stone-300 text-xs mt-1 line-clamp-1">{meta}</p>}
@@ -408,15 +419,17 @@ export function CoverCropEditor({
                 </div>
               )}
             </div>
-            <label className="flex items-center gap-2 text-xs text-stone-400 mt-2 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={showCaption}
-                onChange={(e) => setShowCaption(e.target.checked)}
-                className="accent-stone-400"
-              />
-              Beschriftung der Kachel einblenden
-            </label>
+            {captionPreview && (
+              <label className="flex items-center gap-2 text-xs text-stone-400 mt-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={showCaption}
+                  onChange={(e) => setShowCaption(e.target.checked)}
+                  className="accent-stone-400"
+                />
+                Beschriftung der Kachel einblenden
+              </label>
+            )}
             <p className="text-xs text-stone-500 mt-1">Ziehen zum Verschieben, Mausrad oder zwei Finger zum Zoomen.</p>
           </div>
 

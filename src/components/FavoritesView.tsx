@@ -1,4 +1,5 @@
 import { ProtectedImage } from '@/components/ProtectedImage';
+import { AudioCover } from '@/components/AudioCover';
 import { useState } from 'react';
 import { X, Download, Trash2, Heart, Lock } from 'lucide-react';
 import { loadFavorites, saveFavorites, type FavoriteEntry } from '@/lib/favorites';
@@ -98,13 +99,18 @@ export function FavoritesView({ onClose }: { onClose: () => void }) {
               <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
                 {favorites.map((f) => (
                   <div key={f.photoId} className="relative group rounded-lg overflow-hidden">
-                    <ProtectedImage
-                      protect={!!f.watermarked}
-                      src={f.previewUrl}
-                      alt={f.title}
-                      loading="lazy"
-                      className="w-full h-40 object-cover"
-                    />
+                    {f.previewUrl ? (
+                      <ProtectedImage
+                        protect={!!f.watermarked}
+                        src={f.previewUrl}
+                        alt={f.title}
+                        loading="lazy"
+                        className="w-full h-40 object-cover"
+                      />
+                    ) : (
+                      // Audio without its own cover image.
+                      <AudioCover title={f.title} className="w-full h-40" />
+                    )}
                     {f.watermarked && (
                       <div className="absolute top-2 left-2 bg-black/60 backdrop-blur-sm px-1.5 py-1 rounded-full">
                         <Lock className="w-3 h-3 text-stone-300" />

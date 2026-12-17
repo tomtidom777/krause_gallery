@@ -14,7 +14,7 @@ const SHARED_DRIVE_PARAMS = 'supportsAllDrives=true&includeItemsFromAllDrives=tr
 
 async function listDriveMediaFiles(accessToken, folderId) {
   const query = encodeURIComponent(
-    `'${folderId}' in parents and (mimeType contains 'image/' or mimeType contains 'video/') and trashed=false`,
+    `'${folderId}' in parents and (mimeType contains 'image/' or mimeType contains 'video/' or mimeType contains 'audio/') and trashed=false`,
   );
   const driveRes = await fetch(
     `https://www.googleapis.com/drive/v3/files?q=${query}&fields=files(id,name,mimeType)&orderBy=name&pageSize=1000&${SHARED_DRIVE_PARAMS}`,
@@ -70,15 +70,19 @@ export async function syncDriveFolder(folderRef) {
   for (const f of files) {
     if (existingFileIds.has(f.id)) continue;
     const isVideo = f.mimeType?.includes('video/') ?? false;
+    const isAudio = f.mimeType?.includes('audio/') ?? false;
+    const fullUrl = `${proxyBase}?file_id=${f.id}&size=full`;
     insertStmt.run(
       crypto.randomUUID(),
       folderRef.gallery_id,
       f.name.replace(/\.[^/.]+$/, ''),
-      `${proxyBase}?file_id=${f.id}&size=thumbnail`,
-      `${proxyBase}?file_id=${f.id}&size=full`,
+      // Audio has no Drive thumbnail: point the preview at the file itself,
+      // which the site renders as the generated "MP3 display" cover.
+      isAudio ? fullUrl : `${proxyBase}?file_id=${f.id}&size=thumbnail`,
+      fullUrl,
       nextSort++,
-      isVideo ? 'video' : 'photo',
-      isVideo ? `${proxyBase}?file_id=${f.id}&size=full` : null,
+      isVideo ? 'video' : isAudio ? 'audio' : 'photo',
+      isVideo || isAudio ? fullUrl : null,
       f.id,
       folderRef.id,
       folderRef.section_id ?? null,

@@ -297,6 +297,8 @@ export const adminGalleriesApi = {
     if (!res.ok) throw new ApiError(res.status, data?.error ?? `Upload fehlgeschlagen (${res.status})`, data?.error);
     return data as GalleryPhoto;
   },
+  /** Back to no own cover (video: early frame, audio: generated MP3 display). */
+  removePoster: (id: string, photoId: string) => del<GalleryPhoto>(`/admin/galleries/${id}/photos/${photoId}/poster`),
   /** `posters` maps an index in `files` (a video) to a grabbed JPEG frame. */
   uploadMedia: async (
     id: string,
@@ -337,7 +339,7 @@ export const adminPortfolioApi = {
   // it's used as image_url -- see server/routes/portfolio.js for why this
   // is a separate endpoint from uploadsApi.upload() (which stays full-res,
   // shared with cover images/favicon/logo).
-  upload: async (file: File): Promise<{ url: string }> => {
+  upload: async (file: File): Promise<{ url: string; media_type?: 'audio' }> => {
     const formData = new FormData();
     formData.append('file', file);
     const res = await fetch(`${API_BASE}/admin/portfolio/upload`, {
@@ -349,7 +351,7 @@ export const adminPortfolioApi = {
     if (!res.ok) {
       throw new ApiError(res.status, data?.error ?? `Upload fehlgeschlagen (${res.status})`, data?.error);
     }
-    return data as { url: string };
+    return data as { url: string; media_type?: 'audio' };
   },
   addImage: (payload: Partial<PortfolioImage>) => post<PortfolioImage>('/admin/portfolio/images', payload),
   updateImage: (id: string, payload: Partial<PortfolioImage>) =>

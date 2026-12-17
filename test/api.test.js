@@ -381,3 +381,47 @@ test('portfolio folders + captions: create, move, reorder, delete keeps images',
   assert.ok(!pub.folders.some((f) => f.id === f1.id));
   assert.equal(pub.images.find((i) => i.id === b.id).folder_id, null, 'images survive a deleted folder');
 });
+
+test('audio upload: stored as audio, generated cover until a poster is set, removable again', async () => {
+  const gallery = await createGallery({ name: 'Audio', auto_cover_banner: false });
+  const upload = async (url, form) =>
+    fetch(`${base}${url}`, { method: 'POST', headers: { cookie, 'x-forwarded-for': freshIp() }, body: form });
+
+  const form = new FormData();
+  form.append('files', new Blob([Buffer.from('ID3fake-mp3')], { type: 'audio/mpeg' }), 'Song.mp3');
+  // Some browsers send no type at all -- recognised by the extension.
+  form.append('files', new Blob([Buffer.from('fake-m4a')]), 'Interview.m4a');
+  let res = await upload(`/api/admin/galleries/${gallery.id}/media-upload`, form);
+  assert.equal(res.status, 201);
+  const { photos } = await res.json();
+  assert.deepEqual(photos.map((p) => p.media_type), ['audio', 'audio']);
+  const song = photos[0];
+  assert.equal(song.title, 'Song');
+  assert.equal(song.preview_url, song.original_url, 'no own cover yet');
+  assert.equal(song.video_url, song.original_url);
+
+  // An audio entry without own cover is never used as the gallery cover fallback.
+  let list = (await api('GET', '/api/admin/galleries', { admin: true })).json;
+  assert.equal(list.find((g) => g.id === gallery.id).display_cover_url, '');
+
+  const poster = new FormData();
+  poster.append('poster', new Blob([Buffer.from([0xff, 0xd8, 0xff, 0xd9])], { type: 'image/jpeg' }), 'poster.jpg');
+  res = await upload(`/api/admin/galleries/${gallery.id}/photos/${song.id}/poster`, poster);
+  const withCover = await res.json();
+  assert.notEqual(withCover.preview_url, song.original_url);
+  list = (await api('GET', '/api/admin/galleries', { admin: true })).json;
+  assert.equal(list.find((g) => g.id === gallery.id).display_cover_url, withCover.preview_url, 'a real cover can be the gallery cover');
+
+  const removed = await api('DELETE', `/api/admin/galleries/${gallery.id}/photos/${song.id}/poster`, { admin: true });
+  assert.equal(removed.json.preview_url, song.original_url);
+
+  const bad = new FormData();
+  bad.append('files', new Blob([Buffer.from('x')], { type: 'application/zip' }), 'x.zip');
+  assert.equal((await upload(`/api/admin/galleries/${gallery.id}/media-upload`, bad)).status, 400);
+
+  const pf = new FormData();
+  pf.append('file', new Blob([Buffer.from('ID3')], { type: 'audio/mpeg' }), 'Jingle.mp3');
+  const pfRes = await (await upload('/api/admin/portfolio/upload', pf)).json();
+  assert.equal(pfRes.media_type, 'audio');
+  assert.match(pfRes.url, /\.mp3$/);
+});

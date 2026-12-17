@@ -321,7 +321,11 @@ function HomeSection({ settings, navigate }: { settings: SiteSettings | null; na
       .get()
       .then(({ images }) => {
         setPortfolioCount(images.length);
-        setPortfolioThumb(images[0]?.image_url ?? null);
+        // First entry with a real image (audio/video may point at the media file itself).
+        const thumb = images.find(
+          (i) => i.media_type === 'photo' || (i.image_url && i.image_url !== i.video_url),
+        );
+        setPortfolioThumb(thumb?.image_url ?? null);
       })
       .catch(() => {
         setPortfolioCount(0);
