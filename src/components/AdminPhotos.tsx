@@ -30,6 +30,7 @@ import {
 } from 'lucide-react';
 import { AudioArtwork } from '@/components/AudioCover';
 import { AudioCoverDialog } from '@/components/AudioCoverDialog';
+import { VideoPosterDialog } from '@/components/VideoPosterDialog';
 import { AUDIO_ACCEPT, isAudioFile } from '@/lib/media';
 import { captureVideoFrame } from '@/lib/videoPoster';
 import { isWatermarkConfigured } from '@/lib/watermark';
@@ -88,6 +89,7 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
   const [photos, setPhotos] = useState<GalleryPhoto[]>([]);
   // Audio entry whose cover dialog is open.
   const [coverFor, setCoverFor] = useState<GalleryPhoto | null>(null);
+  const [posterFor, setPosterFor] = useState<GalleryPhoto | null>(null);
   const [loading, setLoading] = useState(true);
   const [sections, setSections] = useState<GallerySection[]>([]);
   const [activeFolder, setActiveFolder] = useState<string>(ALL);
@@ -1339,6 +1341,19 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
                                 <ImagePlus className="w-3.5 h-3.5" />
                               </button>
                             )}
+                            {photo.media_type === 'video' && (
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setPosterFor(photo);
+                                }}
+                                title="Titelbild festlegen"
+                                aria-label="Titelbild festlegen"
+                                className="w-7 h-7 rounded-full flex items-center justify-center backdrop-blur bg-black/60 text-white hover:bg-black/80"
+                              >
+                                <ImagePlus className="w-3.5 h-3.5" />
+                              </button>
+                            )}
                             {photo.media_type === 'photo' && (
                               <button
                                 onClick={(e) => {
@@ -1402,6 +1417,23 @@ export function AdminPhotos({ gallery, onClose }: { gallery: Gallery; onClose: (
           )}
         </div>
       </div>
+
+      {posterFor && (
+        <VideoPosterDialog
+          title={posterFor.title}
+          videoUrl={posterFor.video_url || posterFor.original_url}
+          posterUrl={lacksPoster(posterFor) ? null : posterFor.preview_url}
+          onClose={() => setPosterFor(null)}
+          onSave={async (blob) => {
+            const updated = await adminGalleriesApi.setVideoPoster(gallery.id, posterFor.id, blob);
+            setPhotos((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+          }}
+          onRemove={async () => {
+            const updated = await adminGalleriesApi.removePoster(gallery.id, posterFor.id);
+            setPhotos((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+          }}
+        />
+      )}
 
       {coverFor && (
         <AudioCoverDialog

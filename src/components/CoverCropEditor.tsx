@@ -128,7 +128,9 @@ async function renderCover(img: HTMLImageElement, crop: CoverCrop, aspect: numbe
   // Width of the cropped region in source pixels -- don't blow a small
   // source up beyond what it has, nor render a huge one at full size.
   const cropW = Math.min(rw, rh * aspect) / crop.zoom;
-  const outW = Math.round(Math.min(MAX_OUT_W, Math.max(MIN_OUT_W, cropW)));
+  // Landscape (video posters) may be wider than portrait covers.
+  const maxW = aspect > 1 ? 1920 : MAX_OUT_W;
+  const outW = Math.round(Math.min(maxW, Math.max(MIN_OUT_W, cropW)));
   const outH = Math.round(outW / aspect);
   const canvas = document.createElement('canvas');
   canvas.width = outW;

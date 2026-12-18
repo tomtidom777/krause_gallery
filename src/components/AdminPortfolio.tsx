@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { AudioArtwork } from '@/components/AudioCover';
 import { AudioCoverDialog } from '@/components/AudioCoverDialog';
+import { VideoPosterDialog } from '@/components/VideoPosterDialog';
 import { AUDIO_ACCEPT } from '@/lib/media';
 import { openMediaPicker } from '@/lib/googleDrivePicker';
 import { DriveFolderPicker } from '@/components/DriveFolderPicker';
@@ -39,6 +40,7 @@ export function AdminPortfolio() {
   const [images, setImages] = useState<PortfolioImage[]>([]);
   // Audio entry whose cover dialog is open.
   const [coverFor, setCoverFor] = useState<PortfolioImage | null>(null);
+  const [posterFor, setPosterFor] = useState<PortfolioImage | null>(null);
   const [folders, setFolders] = useState<PortfolioFolder[]>([]);
   // 'all' | a folder id | NO_FOLDER -- which part of the list is shown, and
   // where newly added entries land.
@@ -727,6 +729,16 @@ export function AdminPortfolio() {
                     <CaptionField image={img} onSave={(caption) => saveCaption(img, caption)} />
                   </div>
                   <div className="flex flex-col sm:flex-row items-center gap-1 self-center">
+                    {img.media_type === 'video' && img.video_url && (
+                      <button
+                        onClick={() => setPosterFor(img)}
+                        title="Titelbild festlegen"
+                        aria-label="Titelbild festlegen"
+                        className="w-8 h-8 rounded flex items-center justify-center text-stone-300 hover:bg-white/5 transition-colors"
+                      >
+                        <ImagePlus className="w-4 h-4" />
+                      </button>
+                    )}
                     {img.media_type === 'audio' && (
                       <button
                         onClick={() => setCoverFor(img)}
@@ -776,6 +788,24 @@ export function AdminPortfolio() {
           </div>
         )}
       </div>
+
+      {posterFor?.video_url && (
+        <VideoPosterDialog
+          title={posterFor.caption.split('\n')[0] || posterFor.title}
+          videoUrl={posterFor.video_url}
+          posterUrl={posterFor.image_url && posterFor.image_url !== posterFor.video_url ? posterFor.image_url : null}
+          onClose={() => setPosterFor(null)}
+          onSave={async (blob) => {
+            const { url } = await adminPortfolioApi.upload(new File([blob], 'titelbild.jpg', { type: 'image/jpeg' }));
+            const updated = await adminPortfolioApi.updateImage(posterFor.id, { image_url: url });
+            setImages((prev) => prev.map((i) => (i.id === updated.id ? updated : i)));
+          }}
+          onRemove={async () => {
+            const updated = await adminPortfolioApi.updateImage(posterFor.id, { image_url: posterFor.video_url ?? '' });
+            setImages((prev) => prev.map((i) => (i.id === updated.id ? updated : i)));
+          }}
+        />
+      )}
 
       {coverFor && (
         <AudioCoverDialog

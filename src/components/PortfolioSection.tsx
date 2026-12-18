@@ -133,7 +133,7 @@ export function PortfolioSection() {
                   ) : img.media_type === 'video' && img.video_url ? (
                     <video
                       src={img.video_url}
-                      poster={img.image_url}
+                      poster={img.image_url !== img.video_url ? img.image_url : undefined}
                       controls
                       playsInline
                       preload="metadata"

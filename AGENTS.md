@@ -906,6 +906,23 @@ without a poster (`preview_url` == its own file) is rendered without a
 `poster` attribute and with a `#t=0.5` media fragment, so browsers show an
 early frame instead of a black box.
 
+### Choosing a video's title image
+"Titelbild festlegen" on a video (tile action in `AdminPhotos.tsx`, row
+action in `AdminPortfolio.tsx`) opens `VideoPosterDialog.tsx`: the video
+with native controls plus a scrub slider and ±1 frame / ±1 s steps; "Dieses
+Bild verwenden" grabs the current frame on a `<canvas>` (max 1920 px wide),
+"Bild hochladen" takes an image instead — both then go through
+`CoverCropEditor` in the **video's own aspect ratio** (landscape output up
+to 1920 px wide). "Titelbild entfernen" drops the own poster again (gallery:
+`DELETE .../photos/:photoId/poster`; portfolio: `image_url = video_url`), so
+an early frame of the video shows instead. Gallery posters are stored via
+`POST .../photos/:photoId/poster`, portfolio posters via
+`/admin/portfolio/upload` + `image_url`. WebM recordings without a duration
+in their header are handled by seeking far past the end once so the browser
+computes it (`durationchange`). External video URLs load through
+`toFetchable()` so the canvas isn't tainted; if a frame still can't be read
+the dialog says so and points to "Bild hochladen".
+
 ## Audio / MP3
 MP3s (and m4a/aac/wav/ogg) can be added everywhere photos and videos can:
 gallery PC upload (`media-upload`), gallery link ("Audio" type), linked
