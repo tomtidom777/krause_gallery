@@ -413,7 +413,7 @@ function GalleryRow({
             )}
           </div>
           <p className="text-xs text-stone-400 mt-0.5">
-            {formatDate(gallery.date)} · {gallery.venue} · {gallery.photo_count ?? '—'} Fotos
+            {formatDate(gallery.date)} · {gallery.venue} · {gallery.photo_count ?? '—'} {gallery.photo_count === 1 ? 'Datei' : 'Dateien'}
           </p>
         </div>
       </div>

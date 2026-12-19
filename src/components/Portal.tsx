@@ -285,7 +285,7 @@ function GalleryCard({ gallery, onOpen }: { gallery: Gallery; onOpen: () => void
         {gallery.photo_count !== undefined && (
           <div className="absolute top-4 right-4">
             <div className="bg-black/60 backdrop-blur-sm px-3 py-1 rounded-full text-xs text-stone-200">
-              {gallery.photo_count ?? '—'} Fotos
+              {gallery.photo_count ?? '—'} {gallery.photo_count === 1 ? 'Datei' : 'Dateien'}
             </div>
           </div>
         )}
