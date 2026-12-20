@@ -24,23 +24,38 @@ const PORTFOLIO_UPLOAD_TYPES = {
   'audio/x-wav': '.wav',
   'audio/wave': '.wav',
   'audio/ogg': '.ogg',
+  // Videos are stored as uploaded too (no transcoding -- no ffmpeg here).
+  'video/mp4': '.mp4',
+  'video/quicktime': '.mov',
+  'video/webm': '.webm',
+  'video/x-m4v': '.m4v',
+  'video/ogg': '.ogv',
 };
 const AUDIO_EXTENSIONS = new Set(['.mp3', '.m4a', '.aac', '.wav', '.ogg']);
+const VIDEO_EXTENSIONS = new Set(['.mp4', '.mov', '.webm', '.m4v', '.ogv']);
+const extOf = (file) => path.extname(file.originalname).toLowerCase();
+// .m4a can arrive as video/mp4 from some browsers, so the extension wins.
 const isAudioUpload = (file) =>
-  file.mimetype.startsWith('audio/') || AUDIO_EXTENSIONS.has(path.extname(file.originalname).toLowerCase());
+  AUDIO_EXTENSIONS.has(extOf(file)) || (file.mimetype.startsWith('audio/') && !VIDEO_EXTENSIONS.has(extOf(file)));
+const isVideoUpload = (file) =>
+  !isAudioUpload(file) && (file.mimetype.startsWith('video/') || VIDEO_EXTENSIONS.has(extOf(file)));
 
 const portfolioUpload = multer({
   storage: multer.diskStorage({
     destination: (_req, _file, cb) => cb(null, env.uploadsDir),
     filename: (_req, file, cb) => {
-      const ext = PORTFOLIO_UPLOAD_TYPES[file.mimetype] ?? path.extname(file.originalname) ?? '';
+      const own = extOf(file);
+      // Keep a known audio/video extension as is (a browser may label .m4a
+      // as video/mp4); otherwise derive it from the mime type.
+      const ext = AUDIO_EXTENSIONS.has(own) || VIDEO_EXTENSIONS.has(own) ? own : PORTFOLIO_UPLOAD_TYPES[file.mimetype] ?? own;
       cb(null, `${crypto.randomUUID()}${ext}`);
     },
   }),
-  limits: { fileSize: 100 * 1024 * 1024 }, // 100 MB
+  // No file size limit on purpose (big showreel videos) -- the owner's own
+  // admin uploads only. A reverse proxy in front may still have its own.
   fileFilter: (_req, file, cb) => {
-    if (!PORTFOLIO_UPLOAD_TYPES[file.mimetype] && !isAudioUpload(file)) {
-      cb(new Error('Nur JPG, PNG, WEBP, GIF oder Audio (MP3, M4A, WAV, OGG) sind erlaubt.'));
+    if (!PORTFOLIO_UPLOAD_TYPES[file.mimetype] && !isAudioUpload(file) && !isVideoUpload(file)) {
+      cb(new Error('Nur Bilder (JPG, PNG, WEBP, GIF), Videos (MP4, MOV, WEBM) oder Audio (MP3, M4A, WAV, OGG) sind erlaubt.'));
       return;
     }
     cb(null, true);
@@ -108,15 +123,14 @@ adminPortfolioRouter.put('/portfolio/settings', (req, res) => {
 adminPortfolioRouter.post('/portfolio/upload', (req, res) => {
   portfolioUpload.single('file')(req, res, async (err) => {
     if (err) {
-      const message =
-        err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE'
-          ? 'Datei ist zu groß (maximal 100 MB).'
-          : err.message || 'Upload fehlgeschlagen.';
-      return res.status(400).json({ error: message });
+      return res.status(400).json({ error: err.message || 'Upload fehlgeschlagen.' });
     }
     if (!req.file) return res.status(400).json({ error: 'Keine Datei erhalten.' });
     if (isAudioUpload(req.file)) {
       return res.status(201).json({ url: `/uploads/${req.file.filename}`, media_type: 'audio' });
+    }
+    if (isVideoUpload(req.file)) {
+      return res.status(201).json({ url: `/uploads/${req.file.filename}`, media_type: 'video' });
     }
 
     try {

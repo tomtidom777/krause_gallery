@@ -9,6 +9,13 @@ const AUDIO_EXT = /\.(mp3|m4a|aac|wav|ogg)$/i;
 /** Browsers sometimes leave `type` empty for audio files, so also go by extension. */
 export const isAudioFile = (f: File) => f.type.startsWith('audio/') || AUDIO_EXT.test(f.name);
 
+/** What the file pickers accept for video. */
+export const VIDEO_ACCEPT = 'video/mp4,video/quicktime,video/webm,video/x-m4v,video/ogg,.mp4,.mov,.webm,.m4v,.ogv';
+
+const VIDEO_EXT = /\.(mp4|mov|webm|m4v|ogv)$/i;
+
+export const isVideoFile = (f: File) => !isAudioFile(f) && (f.type.startsWith('video/') || VIDEO_EXT.test(f.name));
+
 /**
  * An audio/video entry has its "own" cover when its preview image points at
  * something other than the media file itself; otherwise the generated cover

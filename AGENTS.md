@@ -509,6 +509,26 @@ unlike galleries). The generic `/api/admin/uploads` endpoint itself is
 untouched — it's still shared with cover images, the favicon and the site
 logo, which must stay full-resolution.
 
+Videos (MP4, MOV, WebM, M4V) can be uploaded from the PC into the
+portfolio too: `POST /admin/portfolio/upload` stores them untouched and
+answers `media_type: 'video'` (audio/video are recognised by mime type *or*
+extension, and a known audio/video extension is kept as is, since browsers
+label `.m4a` as `video/mp4`). Before uploading a video, the admin's browser
+grabs a still frame (`captureVideoFrame()`), which is uploaded as its
+`image_url` title image (changeable via "Titelbild festlegen"). The upload
+uses XHR (`adminPortfolioApi.upload(file, onProgress)`) so a large video
+shows a percentage.
+
+**No file size limit** on the portfolio upload and the gallery media
+upload (`media-upload`) — the owner's own admin uploads, and showreels can
+be several GB. `server/index.js` also sets `server.requestTimeout = 0`,
+since Node otherwise aborts any request after 5 minutes, which would cut
+off a big upload on a home connection. A reverse proxy in front can still
+impose its own limit (e.g. nginx `client_max_body_size`, Cloudflare's
+100 MB request body limit on the Free plan); a 413 from it is shown as
+such in the portfolio upload. The generic `/api/admin/uploads` (covers,
+favicon, logo) keeps its 100 MB cap.
+
 ## Portfolio folders and captions
 The portfolio can optionally be split into folders (`portfolio_folders`,
 plus a nullable `portfolio_images.folder_id`), e.g. "Video", "Konzerte",

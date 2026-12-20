@@ -460,7 +460,7 @@ const mediaUpload = multer({
       cb(null, `${crypto.randomUUID()}${ext}`);
     },
   }),
-  limits: { fileSize: 200 * 1024 * 1024 }, // 200 MB — generous for video
+  // No file size limit on purpose (long videos); admin-only uploads.
   fileFilter: (_req, file, cb) => {
     if (!MEDIA_MIME_EXT[file.mimetype] && !isAudioUpload(file)) {
       cb(new Error(`Dateityp ${file.mimetype} wird nicht unterstützt (JPG, PNG, WEBP, GIF, MP4, MOV, WEBM, MP3, M4A, WAV, OGG).`));
@@ -485,11 +485,7 @@ adminGalleriesRouter.post('/galleries/:id/media-upload', (req, res) => {
     { name: 'posters', maxCount: 300 },
   ])(req, res, async (err) => {
     if (err) {
-      const message =
-        err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE'
-          ? 'Datei ist zu groß (maximal 200 MB).'
-          : err.message || 'Upload fehlgeschlagen.';
-      return res.status(400).json({ error: message });
+      return res.status(400).json({ error: err.message || 'Upload fehlgeschlagen.' });
     }
 
     // Re-fetch: the destination callback above may have just assigned

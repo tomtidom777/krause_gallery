@@ -424,4 +424,20 @@ test('audio upload: stored as audio, generated cover until a poster is set, remo
   const pfRes = await (await upload('/api/admin/portfolio/upload', pf)).json();
   assert.equal(pfRes.media_type, 'audio');
   assert.match(pfRes.url, /\.mp3$/);
+
+  // Portfolio videos: stored as uploaded, reported as video; .m4a stays audio
+  // even when the browser labels it video/mp4.
+  const pv = new FormData();
+  pv.append('file', new Blob([Buffer.alloc(1024)], { type: 'video/mp4' }), 'Showreel.mp4');
+  const pvRes = await (await upload('/api/admin/portfolio/upload', pv)).json();
+  assert.equal(pvRes.media_type, 'video');
+  assert.match(pvRes.url, /\.mp4$/);
+  const pm = new FormData();
+  pm.append('file', new Blob([Buffer.from('x')], { type: 'video/mp4' }), 'Talk.m4a');
+  const pmRes = await (await upload('/api/admin/portfolio/upload', pm)).json();
+  assert.equal(pmRes.media_type, 'audio');
+  assert.match(pmRes.url, /\.m4a$/);
+  const pz = new FormData();
+  pz.append('file', new Blob([Buffer.from('PK')], { type: 'application/zip' }), 'x.zip');
+  assert.equal((await upload('/api/admin/portfolio/upload', pz)).status, 400);
 });

@@ -339,20 +339,38 @@ export const adminPortfolioApi = {
   // it's used as image_url -- see server/routes/portfolio.js for why this
   // is a separate endpoint from uploadsApi.upload() (which stays full-res,
   // shared with cover images/favicon/logo).
-  upload: async (file: File): Promise<{ url: string; media_type?: 'audio' }> => {
-    const formData = new FormData();
-    formData.append('file', file);
-    const res = await fetch(`${API_BASE}/admin/portfolio/upload`, {
-      method: 'POST',
-      credentials: 'include',
-      body: formData,
-    });
-    const data = await res.json().catch(() => null);
-    if (!res.ok) {
-      throw new ApiError(res.status, data?.error ?? `Upload fehlgeschlagen (${res.status})`, data?.error);
-    }
-    return data as { url: string; media_type?: 'audio' };
-  },
+  /** `onProgress` gets 0..1 while the file is sent (XHR, so big videos show progress). */
+  upload: (file: File, onProgress?: (fraction: number) => void): Promise<{ url: string; media_type?: 'audio' | 'video' }> =>
+    new Promise((resolve, reject) => {
+      const formData = new FormData();
+      formData.append('file', file);
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', `${API_BASE}/admin/portfolio/upload`);
+      xhr.withCredentials = true;
+      xhr.upload.onprogress = (e) => {
+        if (e.lengthComputable && onProgress) onProgress(e.loaded / e.total);
+      };
+      xhr.onload = () => {
+        let data: { url?: string; media_type?: 'audio' | 'video'; error?: string } | null = null;
+        try {
+          data = JSON.parse(xhr.responseText);
+        } catch {
+          /* not JSON (e.g. a proxy error page) */
+        }
+        if (xhr.status >= 200 && xhr.status < 300 && data?.url) {
+          resolve({ url: data.url, media_type: data.media_type });
+        } else {
+          const msg =
+            data?.error ??
+            (xhr.status === 413
+              ? 'Datei ist zu groß für den Server davor (Reverse Proxy/Cloudflare).'
+              : `Upload fehlgeschlagen (${xhr.status})`);
+          reject(new ApiError(xhr.status, msg, data?.error));
+        }
+      };
+      xhr.onerror = () => reject(new ApiError(0, 'Upload abgebrochen – Verbindung verloren.'));
+      xhr.send(formData);
+    }),
   addImage: (payload: Partial<PortfolioImage>) => post<PortfolioImage>('/admin/portfolio/images', payload),
   updateImage: (id: string, payload: Partial<PortfolioImage>) =>
     put<PortfolioImage>(`/admin/portfolio/images/${id}`, payload),

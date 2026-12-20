@@ -25,7 +25,8 @@ import {
 import { AudioArtwork } from '@/components/AudioCover';
 import { AudioCoverDialog } from '@/components/AudioCoverDialog';
 import { VideoPosterDialog } from '@/components/VideoPosterDialog';
-import { AUDIO_ACCEPT } from '@/lib/media';
+import { AUDIO_ACCEPT, VIDEO_ACCEPT, isVideoFile } from '@/lib/media';
+import { captureVideoFrame } from '@/lib/videoPoster';
 import { openMediaPicker } from '@/lib/googleDrivePicker';
 import { DriveFolderPicker } from '@/components/DriveFolderPicker';
 
@@ -66,6 +67,7 @@ export function AdminPortfolio() {
   // connection, no separate API key) — the native Google Picker is opt-in.
   const [useClassicPicker, setUseClassicPicker] = useState(true);
   const [uploadingMedia, setUploadingMedia] = useState(false);
+  const [uploadStatus, setUploadStatus] = useState('');
   const [uploadError, setUploadError] = useState('');
 
   useEffect(() => {
@@ -314,27 +316,45 @@ export function AdminPortfolio() {
 
   const uploadLocalFiles = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
+    const list = Array.from(files);
     setUploadingMedia(true);
     setUploadError('');
     try {
-      for (const file of Array.from(files)) {
-        const { url, media_type } = await adminPortfolioApi.upload(file);
-        const audio = media_type === 'audio';
+      for (const [i, file] of list.entries()) {
+        const label = `${list.length > 1 ? `${i + 1}/${list.length}: ` : ''}${file.name}`;
+        const video = isVideoFile(file);
+        // Grab a still frame in the browser first (no ffmpeg on the server);
+        // it becomes the video's title image -- changeable via "Titelbild".
+        let poster: Blob | null = null;
+        if (video) {
+          setUploadStatus(`${label} – Vorschaubild …`);
+          poster = await captureVideoFrame(file);
+        }
+        const { url, media_type } = await adminPortfolioApi.upload(file, (f) =>
+          setUploadStatus(`${label} – ${Math.round(f * 100)} %`),
+        );
+        let imageUrl = url;
+        if (media_type === 'video' && poster) {
+          setUploadStatus(`${label} – speichert …`);
+          imageUrl = (await adminPortfolioApi.upload(new File([poster], 'titelbild.jpg', { type: 'image/jpeg' }))).url;
+        }
         await adminPortfolioApi.addImage({
           title: file.name.replace(/\.[^/.]+$/, ''),
           description: '',
           // Audio starts without its own cover (image_url = the file itself
-          // -> generated "MP3 display" cover); set one later via "Cover".
-          image_url: url,
-          video_url: audio ? url : null,
-          media_type: audio ? 'audio' : 'photo',
+          // -> generated "MP3 display" cover); a video without a grabbed
+          // frame likewise (-> an early frame of the video is shown).
+          image_url: imageUrl,
+          video_url: media_type ? url : null,
+          media_type: media_type ?? 'photo',
           folder_id: targetFolderId,
         });
+        refreshImages();
       }
-      refreshImages();
     } catch (err) {
       setUploadError(err instanceof Error ? err.message : 'Upload fehlgeschlagen.');
     }
+    setUploadStatus('');
     setUploadingMedia(false);
   };
 
@@ -418,12 +438,13 @@ export function AdminPortfolio() {
           <input
             type="file"
             multiple
-            accept={`image/png,image/jpeg,image/webp,image/gif,${AUDIO_ACCEPT}`}
+            accept={`image/png,image/jpeg,image/webp,image/gif,${VIDEO_ACCEPT},${AUDIO_ACCEPT}`}
             disabled={uploadingMedia}
             onChange={(e) => uploadLocalFiles(e.target.files)}
             className="block w-full text-xs text-stone-400 file:mr-2 file:py-2 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-medium file:bg-stone-100 file:text-stone-900 hover:file:bg-white file:cursor-pointer cursor-pointer"
           />
-          {uploadingMedia && <p className="text-xs text-stone-400">Lädt hoch …</p>}
+          <p className="text-[11px] text-stone-500">Fotos, Videos (MP4, MOV, WebM) und MP3s – ohne Größenlimit.</p>
+          {uploadingMedia && <p className="text-xs text-stone-400 truncate">{uploadStatus || 'Lädt hoch …'}</p>}
           {uploadError && <p className="text-xs text-red-400">{uploadError}</p>}
         </div>
       </div>
