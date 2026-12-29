@@ -14,7 +14,7 @@ export function PortfolioSection() {
   const [settings, setSettings] = useState<PortfolioSettings | null>(null);
   const [images, setImages] = useState<PortfolioImage[]>([]);
   const [folders, setFolders] = useState<PortfolioFolder[]>([]);
-  const [active, setActive] = useState<string>(ALL);
+  const [active, setActive] = useState<string>('');
   const [loading, setLoading] = useState(true);
   const [siteSettings, setSiteSettings] = useState<SiteSettings | null>(null);
 
@@ -31,7 +31,8 @@ export function PortfolioSection() {
   const watermarkReady = isWatermarkConfigured(siteSettings);
 
   // Folder tabs: only folders with something in them; "Weitere" for entries
-  // in no folder. No tabs at all with fewer than two things to choose from.
+  // in no folder. No "Alle" tab -- the first folder opens by default. No tabs
+  // at all with fewer than two things to choose from (then everything shows).
   const folderIds = new Set(folders.map((f) => f.id));
   const inFolder = (id: string) =>
     id === NO_FOLDER
@@ -42,7 +43,7 @@ export function PortfolioSection() {
     { id: NO_FOLDER, name: 'Weitere', count: inFolder(NO_FOLDER).length },
   ].filter((t) => t.count > 0);
   const showTabs = tabs.length >= 2;
-  const current = showTabs && tabs.some((t) => t.id === active) ? active : ALL;
+  const current = !showTabs ? ALL : tabs.some((t) => t.id === active) ? active : tabs[0].id;
   const shown = current === ALL ? images : inFolder(current);
   // A view of nothing but videos (e.g. a "Video" folder) gets a showreel
   // layout: big 16:9 players in one/two columns instead of small tiles.
@@ -72,7 +73,7 @@ export function PortfolioSection() {
 
       {showTabs && (
         <div className="flex gap-2 overflow-x-auto pb-2 mb-8 -mx-1 px-1" role="tablist" aria-label="Portfolio-Ordner">
-          {[{ id: ALL, name: 'Alle', count: images.length }, ...tabs].map((tab) => {
+          {tabs.map((tab) => {
             const on = current === tab.id;
             return (
               <button
@@ -86,7 +87,7 @@ export function PortfolioSection() {
                     : 'border-white/15 text-stone-300 hover:border-white/30 hover:text-white'
                 }`}
               >
-                {tab.id !== ALL && <Folder className="w-3.5 h-3.5" />}
+                <Folder className="w-3.5 h-3.5" />
                 {tab.name}
                 <span className={on ? 'text-stone-500' : 'text-stone-500'}>{tab.count}</span>
               </button>

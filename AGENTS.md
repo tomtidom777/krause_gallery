@@ -533,11 +533,11 @@ favicon, logo) keeps its 100 MB cap.
 The portfolio can optionally be split into folders (`portfolio_folders`,
 plus a nullable `portfolio_images.folder_id`), e.g. "Video", "Konzerte",
 "Porträts". Publicly (`PortfolioSection.tsx`) they show as a **tab bar**
-above the grid: "Alle" (default) · each non-empty folder with its count ·
-"Weitere" for entries in no folder — the bar only appears with at least
-two things to choose. Unlike the gallery folder overview (see "Folders
-inside a gallery"), a tab bar with "Alle" is fine here since every
-portfolio entry lives in at most one folder, so nothing shows twice. A
+above the grid: each non-empty folder with its count · "Weitere" for
+entries in no folder — the bar only appears with at least two things to
+choose. There is deliberately **no "Alle" tab** (the owner's choice): the
+first folder opens by default, so photos and videos never mix in one view.
+Without the bar (zero or one folder in use) everything shows at once. A
 view that contains only videos (e.g. a "Video" folder) switches to a
 showreel layout: large 16:9 players in one/two columns instead of tiles.
 
