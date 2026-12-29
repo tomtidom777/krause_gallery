@@ -8,6 +8,16 @@ import { ProtectedImage } from '@/components/ProtectedImage';
 import { isWatermarkConfigured } from '@/lib/watermark';
 
 const ALL = 'all';
+
+// With a title image, a video loads nothing until it is played (the page no
+// longer pulls a chunk of every video up front). Without one, the browser
+// fetches just enough to show an early frame.
+function videoProps(img: PortfolioImage) {
+  const src = img.video_url!;
+  return img.image_url && img.image_url !== src
+    ? { src, poster: img.image_url, preload: 'none' as const }
+    : { src: `${src}#t=0.5`, preload: 'metadata' as const };
+}
 const NO_FOLDER = '__none__';
 
 export function PortfolioSection() {
@@ -104,11 +114,9 @@ export function PortfolioSection() {
             <figure key={img.id}>
               <div className="overflow-hidden rounded-lg bg-black aspect-video">
                 <video
-                  src={img.video_url!}
-                  poster={img.image_url !== img.video_url ? img.image_url : undefined}
+                  {...videoProps(img)}
                   controls
                   playsInline
-                  preload="metadata"
                   className="w-full h-full object-contain"
                 />
               </div>
@@ -133,11 +141,9 @@ export function PortfolioSection() {
                     />
                   ) : img.media_type === 'video' && img.video_url ? (
                     <video
-                      src={img.video_url}
-                      poster={img.image_url !== img.video_url ? img.image_url : undefined}
+                      {...videoProps(img)}
                       controls
                       playsInline
-                      preload="metadata"
                       className="w-full object-cover"
                     />
                   ) : (

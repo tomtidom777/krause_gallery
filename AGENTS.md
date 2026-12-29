@@ -431,6 +431,18 @@ or delete the whole folder, it rebuilds itself from Drive automatically.
 Lives at `data/drive-cache/` by default; in Docker it's its own mountable
 volume via `DRIVE_CACHE_HOST_DIR` (`.env`), same pattern as `MEDIA_HOST_DIR`.
 
+**Videos/audio from Drive stream, they're never buffered whole.** The
+full-size path forwards the browser's `Range` header to Drive and pipes the
+response straight through (206 + `Content-Range`), so a video starts
+playing and can seek immediately — it used to download the entire file
+into server memory before sending the first byte. Meanwhile
+`cacheInBackground()` (`server/lib/driveCache.js`, one download per file,
+streamed to `<id>.part` then renamed, skipped if larger than the quota)
+fills the disk cache, and every cache hit is served with `res.sendFile`
+(Range support, no memory buffering — `cachedFileIfExists()`). Photos
+without a `Range` request keep the old buffer-and-cache path. Covered by
+the "drive video proxy" API test (mocked Drive `fetch`).
+
 Thumbnails are handled entirely separately in that same proxy and never
 require Drive to be "connected" at all — they come from Google's public,
 unauthenticated thumbnail endpoint (`drive.google.com/thumbnail?id=...`),
@@ -902,6 +914,18 @@ favorite/download buttons in normal flow (they used to be absolutely
 positioned on top of the video's control bar). Arrow keys on a focused
 video seek within it instead of switching photos. Same no-scale fix in
 `PortfolioSection.tsx`.
+
+## Video loading speed
+A grid/portfolio video **with a poster** uses `preload="none"`, so opening a
+page no longer pulls a chunk of every video up front — it loads only when
+played (`videoProps()` in `PortfolioSection.tsx`, `videoSourceProps()` in
+`GalleryView.tsx`). Without a poster, `preload="metadata"` + `#t=0.5`
+shows an early frame. The lightbox, opened on purpose, uses
+`preload="auto"`. `/uploads` and `/media` are served with
+`Cache-Control: max-age=30d, immutable` (UUID file names never change
+content), so repeat visits load from the browser cache. Not fixable
+server-side without ffmpeg: very high bitrates (4K camera originals) and
+MP4s without "fast start" — export web versions for the portfolio.
 
 ## Photo order: drag & drop, capture time
 `AdminPhotos.tsx` tiles are draggable (HTML5 drag & drop, desktop; the

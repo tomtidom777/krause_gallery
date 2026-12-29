@@ -67,12 +67,14 @@ app.use('/api', publicDownloadProxyRouter);
 
 // Uploaded cover images (multer, server/routes/uploads.js) — publicly
 // readable, same as any other gallery cover image URL.
-app.use('/uploads', express.static(env.uploadsDir));
+// File names are random UUIDs that never change content, so browsers may
+// keep them for a long time (repeat visits load videos/photos from cache).
+app.use('/uploads', express.static(env.uploadsDir, { maxAge: '30d', immutable: true }));
 
 // Locally-uploaded gallery photos/videos (server/lib/media.js) — publicly
 // readable; access relies on the same unguessable-URL model as the Drive
 // image proxy (the gallery API gates which URLs a visitor ever learns).
-app.use('/media', express.static(env.mediaDir));
+app.use('/media', express.static(env.mediaDir, { maxAge: '30d', immutable: true }));
 
 app.use((err, _req, res, _next) => {
   console.error(err);

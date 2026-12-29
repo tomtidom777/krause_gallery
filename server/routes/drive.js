@@ -1,8 +1,16 @@
 import express from 'express';
+import { Readable } from 'node:stream';
 import { env } from '../env.js';
 import { requireAdmin } from '../auth.js';
 import { driveConnected, disconnectDrive, getValidAccessToken, saveTokens } from '../lib/drive.js';
-import { readCachedIfExists, writeCached, getCacheStatus, clearCache } from '../lib/driveCache.js';
+import {
+  readCachedIfExists,
+  cachedFileIfExists,
+  cacheInBackground,
+  writeCached,
+  getCacheStatus,
+  clearCache,
+} from '../lib/driveCache.js';
 
 function requireGoogleConfig(res) {
   if (!env.googleClientId || !env.googleClientSecret) {
@@ -66,9 +74,10 @@ async function fetchAuthenticatedThumbnail(fileId, accessToken) {
   return linkRes.ok ? linkRes : null;
 }
 
-async function fetchFullImage(fileId, accessToken) {
+async function fetchFullImage(fileId, accessToken, extra = {}) {
   return fetch(`https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`, {
-    headers: { Authorization: `Bearer ${accessToken}` },
+    ...extra,
+    headers: { Authorization: `Bearer ${accessToken}`, ...(extra.headers ?? {}) },
   });
 }
 
@@ -141,31 +150,69 @@ publicDriveRouter.get('/drive/image', async (req, res) => {
     return res.status(404).send('Thumbnail not available');
   }
 
-  // Full-resolution images (lightbox/download) are cached locally on disk
-  // — thumbnails above are small and already served from Drive's own CDN,
-  // so caching them here wouldn't help.
+  // Full-resolution files (lightbox/download, and videos) are cached locally
+  // on disk -- thumbnails above are small and already served from Drive's
+  // own CDN, so caching them here wouldn't help. A cache hit is streamed
+  // with Range support, so a video can start and seek right away.
+  let cachedFile = null;
   try {
-    const cached = readCachedIfExists(fileId);
-    if (cached) return sendImage(res, cached.contentType, cached.buffer);
+    cachedFile = cachedFileIfExists(fileId);
   } catch {
     /* fall through to live fetch on any cache-read problem */
+  }
+  if (cachedFile) {
+    return res.sendFile(cachedFile.path, {
+      headers: { 'Content-Type': cachedFile.contentType, 'Cache-Control': 'public, max-age=86400' },
+    });
   }
 
   const accessToken = await getValidAccessToken();
   if (!accessToken) return res.status(401).send('Drive not connected');
 
-  const imgRes = await fetchFullImage(fileId, accessToken);
-  if (!imgRes.ok) return res.status(imgRes.status).send('Image not found');
-
-  const contentType = imgRes.headers.get('content-type') ?? 'image/jpeg';
-  const buf = Buffer.from(await imgRes.arrayBuffer());
-  sendImage(res, contentType, buf);
-
+  // Forward the browser's Range header, so a video plays (and seeks) as it
+  // streams instead of waiting for the whole file to arrive here first.
+  const range = req.headers.range;
+  const abort = new AbortController();
+  res.on('close', () => abort.abort());
+  let upstream;
   try {
-    writeCached(fileId, buf, contentType);
-  } catch (err) {
-    console.error('Drive-Cache: Schreiben fehlgeschlagen:', err);
+    upstream = await fetchFullImage(fileId, accessToken, {
+      headers: range ? { Range: range } : {},
+      signal: abort.signal,
+    });
+  } catch {
+    if (!res.headersSent) res.status(502).send('Drive nicht erreichbar');
+    return;
   }
+  if (!upstream.ok) return res.status(upstream.status).send('Image not found');
+  const contentType = upstream.headers.get('content-type') ?? 'application/octet-stream';
+
+  // Photos: small enough to buffer, cache and send in one go (as before).
+  if (!range && contentType.startsWith('image/')) {
+    const buf = Buffer.from(await upstream.arrayBuffer());
+    sendImage(res, contentType, buf);
+    try {
+      writeCached(fileId, buf, contentType);
+    } catch (err) {
+      console.error('Drive-Cache: Schreiben fehlgeschlagen:', err);
+    }
+    return;
+  }
+
+  // Videos/audio (or any range request): stream straight through, and fill
+  // the disk cache in the background for the next visitor.
+  res.status(upstream.status);
+  res.set('Content-Type', contentType);
+  res.set('Accept-Ranges', 'bytes');
+  res.set('Cache-Control', 'public, max-age=86400');
+  for (const h of ['content-length', 'content-range']) {
+    const v = upstream.headers.get(h);
+    if (v) res.set(h, v);
+  }
+  Readable.fromWeb(upstream.body)
+    .on('error', () => res.destroy())
+    .pipe(res);
+  cacheInBackground(fileId, () => fetchFullImage(fileId, accessToken));
 });
 
 // ---------------------------------------------------------------------------

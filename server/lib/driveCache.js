@@ -15,6 +15,8 @@
 // cached `<fileId>` just remembers its Content-Type.
 import fs from 'node:fs';
 import path from 'node:path';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { env } from '../env.js';
 import { db } from '../db.js';
 
@@ -36,6 +38,57 @@ export function readCachedIfExists(fileId) {
   return { buffer, contentType };
 }
 
+// Like readCachedIfExists, but without reading the file into memory: for
+// streaming it with Range support (res.sendFile) -- videos can be GBs.
+export function cachedFileIfExists(fileId) {
+  const filePath = path.resolve(cachePath(fileId));
+  if (!fs.existsSync(filePath)) return null;
+  const ctPath = `${filePath}.ct`;
+  const contentType = fs.existsSync(ctPath) ? fs.readFileSync(ctPath, 'utf8').trim() : 'application/octet-stream';
+  const now = new Date();
+  fs.utimesSync(filePath, now, now); // mark as recently used
+  return { path: filePath, contentType };
+}
+
+// Downloads a whole Drive file into the cache in the background, streamed to
+// disk (never held in memory), so the next visitor gets it from local disk
+// with seeking. Used for videos, whose visitors are served straight from
+// Drive meanwhile. At most one download per file at a time; files bigger
+// than the whole quota are skipped.
+const inFlight = new Set();
+export function cacheInBackground(fileId, fetchFull) {
+  if (inFlight.has(fileId)) return;
+  let filePath;
+  try {
+    filePath = cachePath(fileId);
+  } catch {
+    return;
+  }
+  if (fs.existsSync(filePath)) return;
+  inFlight.add(fileId);
+  const partPath = `${filePath}.part`;
+  (async () => {
+    try {
+      const res = await fetchFull();
+      if (!res.ok || !res.body) return;
+      const length = Number(res.headers.get('content-length') ?? '0');
+      if (length && length > getQuotaBytes()) {
+        await res.body.cancel().catch(() => {});
+        return;
+      }
+      await pipeline(Readable.fromWeb(res.body), fs.createWriteStream(partPath));
+      fs.writeFileSync(`${filePath}.ct`, res.headers.get('content-type') || 'application/octet-stream');
+      fs.renameSync(partPath, filePath);
+      enforceQuota();
+    } catch (err) {
+      console.error('Drive-Cache: Hintergrund-Download fehlgeschlagen:', err.message);
+      fs.rm(partPath, { force: true }, () => {});
+    } finally {
+      inFlight.delete(fileId);
+    }
+  })();
+}
+
 export function writeCached(fileId, buffer, contentType) {
   const filePath = cachePath(fileId);
   fs.writeFileSync(filePath, buffer);
@@ -51,7 +104,7 @@ function getQuotaBytes() {
 function listCachedFiles() {
   return fs
     .readdirSync(env.driveCacheDir)
-    .filter((f) => !f.endsWith('.ct'))
+    .filter((f) => !f.endsWith('.ct') && !f.endsWith('.part'))
     .map((f) => {
       const full = path.join(env.driveCacheDir, f);
       const stat = fs.statSync(full);

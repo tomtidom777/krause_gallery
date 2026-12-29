@@ -21,12 +21,14 @@ const favoritePreview = (p: GalleryPhoto) =>
 // poster image -- passing that as `poster` renders a black box. Without
 // one, let the browser show the video's own early frame instead
 // (preload metadata + a #t= media fragment).
-function videoSourceProps(photo: GalleryPhoto) {
+// With a poster, a grid video loads nothing until played (`eager` -- the
+// lightbox, opened on purpose -- starts buffering right away instead).
+function videoSourceProps(photo: GalleryPhoto, eager = false) {
   const src = photo.video_url ?? photo.original_url;
   const hasPoster = photo.preview_url && photo.preview_url !== src && photo.preview_url !== photo.original_url;
   return hasPoster
-    ? { src, poster: photo.preview_url, preload: 'metadata' as const }
-    : { src: `${src}#t=0.5`, preload: 'metadata' as const };
+    ? { src, poster: photo.preview_url, preload: eager ? ('auto' as const) : ('none' as const) }
+    : { src: `${src}#t=0.5`, preload: eager ? ('auto' as const) : ('metadata' as const) };
 }
 
 const NO_SECTION = '__none__';
@@ -681,7 +683,7 @@ function Lightbox({
       <div className="flex flex-col items-center gap-3 px-4 pointer-events-none [&>*]:pointer-events-auto">
         {photo.media_type === 'video' && photo.video_url ? (
           <video
-            {...videoSourceProps(photo)}
+            {...videoSourceProps(photo, true)}
             controls
             autoPlay
             playsInline

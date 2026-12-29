@@ -441,3 +441,47 @@ test('audio upload: stored as audio, generated cover until a poster is set, remo
   pz.append('file', new Blob([Buffer.from('PK')], { type: 'application/zip' }), 'x.zip');
   assert.equal((await upload('/api/admin/portfolio/upload', pz)).status, 400);
 });
+
+test('drive video proxy: streams with Range from Drive, then serves the disk cache with Range', async () => {
+  const { saveTokens } = await import('../server/lib/drive.js');
+  saveTokens({ access_token: 'fake-token', expires_in: 3600 });
+  const video = Buffer.alloc(1024 * 1024);
+  for (let i = 0; i < video.length; i++) video[i] = i % 251;
+  const realFetch = globalThis.fetch;
+  let driveCalls = 0;
+  globalThis.fetch = async (url, opts = {}) => {
+    if (!String(url).startsWith('https://www.googleapis.com/drive/v3/files/vid123?alt=media')) return realFetch(url, opts);
+    driveCalls++;
+    const range = opts.headers?.Range;
+    if (range) {
+      const [, a, b] = range.match(/bytes=(\d+)-(\d*)/);
+      const start = Number(a);
+      const end = b ? Number(b) : video.length - 1;
+      return new Response(video.subarray(start, end + 1), {
+        status: 206,
+        headers: { 'content-type': 'video/mp4', 'content-length': String(end - start + 1), 'content-range': `bytes ${start}-${end}/${video.length}` },
+      });
+    }
+    return new Response(video, { headers: { 'content-type': 'video/mp4', 'content-length': String(video.length) } });
+  };
+  try {
+    const first = await realFetch(`${base}/api/drive/image?file_id=vid123&size=full`, { headers: { range: 'bytes=100-199' } });
+    assert.equal(first.status, 206);
+    assert.equal(first.headers.get('content-range'), `bytes 100-199/${video.length}`);
+    assert.deepEqual(Buffer.from(await first.arrayBuffer()), video.subarray(100, 200));
+
+    // The full file lands in the disk cache in the background.
+    const cacheFile = path.join(dataDir, 'drive-cache', 'vid123');
+    for (let i = 0; i < 50 && !fs.existsSync(cacheFile); i++) await new Promise((r) => setTimeout(r, 50));
+    assert.equal(fs.statSync(cacheFile).size, video.length);
+
+    const callsBefore = driveCalls;
+    const second = await realFetch(`${base}/api/drive/image?file_id=vid123&size=full`, { headers: { range: 'bytes=500000-500009' } });
+    assert.equal(second.status, 206);
+    assert.equal(second.headers.get('content-type'), 'video/mp4');
+    assert.deepEqual(Buffer.from(await second.arrayBuffer()), video.subarray(500000, 500010));
+    assert.equal(driveCalls, callsBefore, 'served from cache, not Drive');
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
